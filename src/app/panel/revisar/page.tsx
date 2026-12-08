@@ -7,6 +7,7 @@ import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
 import { ErrorCarga } from "@/componentes/panel/ErrorCarga";
+import { PrepararTarjetas } from "@/componentes/panel/PrepararTarjetas";
 import { urlFoto } from "@/lib/formato";
 import type { Disponibilidad, GrupoFaltante, ItemRevision, ItemSimple } from "@/lib/supabase/database.types";
 
@@ -42,7 +43,7 @@ function Revisar() {
         <button role="tab" aria-selected={pestana === "sigue"} className={tab(pestana === "sigue")} onClick={() => router.replace("/panel/revisar")}>¿Sigue habiendo?</button>
         <button role="tab" aria-selected={pestana === "faltan"} className={tab(pestana === "faltan")} onClick={() => router.replace("/panel/revisar?ver=faltan")}>Datos que faltan</button>
       </div>
-      {pestana === "sigue" ? <SigueHabiendo /> : <DatosQueFaltan />}
+      {pestana === "sigue" ? <SigueHabiendo /> : <><PrepararTarjetas /><DatosQueFaltan /></>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { comprimirFoto, subirFoto, borrarFotos, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
 import { esCodigoDeBarras, marcaVisible, nombreVisible, normalizar, urlFoto, urlProducto } from "@/lib/formato";
 import { mensajeError } from "@/lib/errores";
+import { actualizarTarjetas } from "@/lib/tarjetas";
 import { env } from "@/lib/env";
 import { esquemaProducto } from "@/lib/validacion";
 import type { Disponibilidad, EstadoProducto, ItemLista, Producto, TipoCodigo } from "@/lib/supabase/database.types";
@@ -221,6 +222,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       if (data.fotos_quitadas.length) await borrarFotos(supabase, data.fotos_quitadas);
       // huellas de las fotos nuevas, para detectar repetidos (si falla no importa: se recalculan después)
       if (huellas.length) await supabase.rpc("guardar_huellas", { p_datos: huellas });
+      // imagen para la vista previa del link (en segundo plano: solo si cambió la foto principal)
+      void actualizarTarjetas(supabase, [data.id]).catch(() => undefined);
       try { localStorage.setItem("ultimaCategoria", String(categoriaId)); } catch { /* sin storage */ }
       avisar(p ? "Cambios guardados ✔" : `Publicado ✔ ${data.sku}`);
       if (continuo && !p) router.push("/panel?escanear=1");
@@ -239,12 +242,13 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
 
   async function eliminar() {
     if (!p || !confirm(`¿Eliminar definitivamente "${p.nombre}"?\n\nSi solo querés que no se vea, usá "Oculto" o "Archivado" (se puede deshacer).`)) return;
+    const { data: tarjeta } = await supabase.from("tarjetas").select("ruta").eq("producto_id", p.id).maybeSingle();
     const { error } = await supabase.from("productos").delete().eq("id", p.id);
     if (error) return avisar(mensajeError(error), "error");
     // Solo se borran del storage las fotos que no usa otro artículo (por ejemplo, un duplicado)
     const rutas = fotos.flatMap((f) => (f.existente ? [f.existente.ruta_thumb, f.existente.ruta_full] : []));
     const { data: sinUso } = await supabase.rpc("fotos_sin_uso", { p_rutas: rutas });
-    await borrarFotos(supabase, sinUso ?? []);
+    await borrarFotos(supabase, [...(sinUso ?? []), tarjeta?.ruta]);
     avisar("Artículo eliminado");
     router.push("/panel/articulos");
   }

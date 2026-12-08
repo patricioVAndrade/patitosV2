@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { comprimirFoto, subirFoto, borrarFotos, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
 import { esCodigoDeBarras, normalizar } from "@/lib/formato";
+import { actualizarTarjetas } from "@/lib/tarjetas";
 import { mensajeError } from "@/lib/errores";
 import { usePanel } from "./ContextoPanel";
 import { Escaner } from "./Escaner";
@@ -66,6 +67,7 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
   async function publicar() {
     setPublicando(true);
     let ok = 0, mal = 0, sinNombre = 0;
+    const creados: string[] = [];
     let marca_id: number | null = null;
     try { marca_id = await marcaId(); } catch (e) { avisar(mensajeError(e), "error"); setPublicando(false); return; }
     try { localStorage.setItem("ultimaCategoria", String(categoriaId)); } catch { /* */ }
@@ -91,6 +93,7 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
         if (error) throw error;
         await supabase.rpc("guardar_huellas", { p_datos: [{ ruta_thumb: subida.ruta_thumb, huella: b.foto!.huella }] });
         ok++;
+        creados.push(data.id);
         actualizar(b.id, { estado: "ok", mensaje: `Publicado ${data.sku}` });
       } catch (e) {
         mal++;
@@ -99,6 +102,8 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
       }
     }
     setPublicando(false);
+    // imagen para la vista previa de los links (en segundo plano; si falla, se hace desde Revisar)
+    if (creados.length) void actualizarTarjetas(supabase, creados).catch(() => undefined);
     avisar(`${ok} publicados${mal ? ` · ${mal} con error` : ""}${sinNombre ? ` · ${sinNombre} sin nombre` : ""}`, mal || sinNombre ? "error" : "ok");
   }
 

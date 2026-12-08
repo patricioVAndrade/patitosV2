@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { generarImagen, type DatosImagen, type Formato } from "@/lib/imagenCompartir";
-import { IconoCerrar, IconoCompartir, IconoDescargar } from "@/componentes/ui/Iconos";
+import { compartirNativo, copiar, enlaceFacebook, enlaceWhatsApp, linkCorto, puedeCompartirArchivo, textoCompartir } from "@/lib/compartir";
+import { env } from "@/lib/env";
+import { IconoCerrar, IconoCheck, IconoCompartir, IconoDescargar, IconoLink, IconoPublicar, IconoWhatsApp } from "@/componentes/ui/Iconos";
 
 /**
- * Botón "Imagen para compartir": arma una imagen lista para historias de Instagram,
- * estados de WhatsApp o publicaciones, y la comparte (celular) o la descarga (PC).
+ * Botón "Compartir": arma una imagen lista para historias, estados o publicaciones (con el link
+ * del artículo escrito abajo) y la comparte con el link (celular) o la descarga (PC). También:
+ * WhatsApp y Facebook directo (con la vista previa del link) y copiar el link.
  */
 export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen, "precio"> & { precio: number | null; precioVisible: boolean }; sku: string; link: string }) {
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -14,13 +17,14 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
   const [imagen, setImagen] = useState<{ blob: Blob; url: string } | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
     if (!abierto) return;
     let vigente = true;
     setImagen(null);
     setError(null);
-    generarImagen({ ...datos, precio: conPrecio ? datos.precio : null }, formato)
+    generarImagen({ ...datos, precio: conPrecio ? datos.precio : null, link: linkCorto(env.sitioUrl, sku) }, formato)
       .then((blob) => { if (vigente) setImagen({ blob, url: URL.createObjectURL(blob) }); })
       .catch(() => { if (vigente) setError("No se pudo armar la imagen. Probá de nuevo."); });
     return () => { vigente = false; };
@@ -30,17 +34,25 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
   useEffect(() => () => { if (imagen) URL.revokeObjectURL(imagen.url); }, [imagen]);
 
   const archivo = imagen ? new File([imagen.blob], `patitos-${sku}-${formato}.jpg`, { type: "image/jpeg" }) : null;
-  const puedeCompartir = !!archivo && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [archivo] });
+  const puedeCompartir = puedeCompartirArchivo(archivo);
 
   async function compartir() {
     if (!archivo) return;
-    try {
-      await navigator.share({ files: [archivo], text: `${datos.nombre} — consultanos: ${link}` });
-    } catch { /* canceló */ }
+    await copiar(link); // para pegarlo con el sticker "Enlace" en las historias
+    setCopiado(true);
+    await compartirNativo({ files: [archivo], title: datos.nombre, text: textoCompartir(datos.nombre, link) });
+  }
+
+  async function copiarLink() {
+    if (await copiar(link)) {
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2500);
+    }
   }
 
   function abrir() {
     setAbierto(true);
+    setCopiado(false);
     dialogo.current?.showModal();
   }
 
@@ -60,7 +72,7 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
       >
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between">
-            <h2 id="t-compartir" className="font-semibold">Imagen para compartir</h2>
+            <h2 id="t-compartir" className="font-semibold">Compartir</h2>
             <button type="button" onClick={() => dialogo.current?.close()} aria-label="Cerrar" className="p-1 text-suave"><IconoCerrar /></button>
           </div>
           <div className="flex overflow-hidden rounded-full border border-borde text-sm" role="radiogroup" aria-label="Formato">
@@ -91,7 +103,16 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
               </a>
             )}
           </div>
-          <p className="text-xs text-suave">En el celular, “Compartir” abre Instagram, WhatsApp y las demás apps. En la PC se descarga.</p>
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <a href={enlaceWhatsApp(datos.nombre, link)} target="_blank" rel="noopener" className="btn-claro flex-col gap-0.5 px-1 py-2"><IconoWhatsApp className="size-5 text-emerald-700" /> WhatsApp</a>
+            <a href={enlaceFacebook(link)} target="_blank" rel="noopener" className="btn-claro flex-col gap-0.5 px-1 py-2"><IconoPublicar className="size-5" /> Facebook</a>
+            <button type="button" onClick={copiarLink} className="btn-claro flex-col gap-0.5 px-1 py-2" aria-live="polite">
+              {copiado ? <IconoCheck className="size-5 text-emerald-700" /> : <IconoLink className="size-5" />} {copiado ? "Copiado" : "Copiar link"}
+            </button>
+          </div>
+          <p className="text-xs text-suave">
+            En el celular, “Compartir” abre Instagram, Facebook, WhatsApp y las demás apps con la imagen y el link. En las historias el link no viaja solo: pegalo con el sticker «Enlace» (al compartir queda copiado). WhatsApp y Facebook mandan el link con su vista previa.
+          </p>
         </div>
       </dialog>
     </>

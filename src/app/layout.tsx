@@ -9,12 +9,14 @@ import "@fontsource/bagel-fat-one/latin-400.css";
 import "./globals.css";
 import { env } from "@/lib/env";
 import { negocio } from "@/lib/negocio";
+import { IMAGEN_GENERAL, ogBase, twitterBase } from "@/lib/metadatos";
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.sitioUrl),
   title: { default: `${negocio.nombre} | Juguetería en Coronel Moldes`, template: `%s | ${negocio.nombre}` },
   description: negocio.descripcion,
-  openGraph: { siteName: negocio.nombre, locale: "es_AR", type: "website" },
+  openGraph: { ...ogBase, description: negocio.descripcion, images: [IMAGEN_GENERAL] },
+  twitter: twitterBase,
   icons: { icon: "/favicon.png" },
 };
 

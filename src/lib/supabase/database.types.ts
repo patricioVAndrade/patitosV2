@@ -135,6 +135,8 @@ export type FichaProducto = ItemCatalogo & {
   variantes: string | null;
   imagenes: { thumb: string; full: string; ancho: number | null; alto: number | null }[];
   etiquetas: string[];
+  /** Imagen para la vista previa del link (tarjetas/…jpg); null si todavía no se hizo. */
+  tarjeta: string | null;
 }
 
 export type ItemLista = {
@@ -171,6 +173,7 @@ export type Database = {
       productos_privado: Tabla<ProductoPrivado, "producto_id">;
       config: Tabla<{ clave: string; valor: Json; descripcion: string | null }, "clave" | "valor">;
       ajustes_precio: Tabla<AjustePrecio, "descripcion" | "criterio" | "porcentaje">;
+      tarjetas: Tabla<{ producto_id: string; ruta: string; firma: string; creada: string }, "producto_id" | "ruta" | "firma">;
     };
     Views: {
       v_catalogo: { Row: ItemCatalogo; Relationships: [] };
@@ -205,6 +208,11 @@ export type Database = {
       pendientes_revision: { Args: { p_dias?: number; p_limite?: number }; Returns: { total: number; items: ItemRevision[] } };
       marcar_revisado: { Args: { p_ids: string[] }; Returns: number };
       datos_faltantes: { Args: { p_limite?: number }; Returns: Partial<Record<GrupoFaltante, { total: number; items: ItemSimple[] }>> };
+      tarjetas_pendientes: {
+        Args: { p_ids?: string[] | null; p_limite?: number };
+        Returns: { total: number; items: { id: string; sku: string; ruta_full: string; firma: string }[] };
+      };
+      guardar_tarjetas: { Args: { p_datos: Json }; Returns: string[] };
       analizar_factura: { Args: { p_proveedor: string; p_numero: string | null; p_articulos: Json }; Returns: AnalisisFactura };
       cargar_factura: { Args: { p_datos: Json }; Returns: ResultadoCargaFactura };
       buscar_catalogo: {

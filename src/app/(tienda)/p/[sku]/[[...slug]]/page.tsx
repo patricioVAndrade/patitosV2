@@ -5,6 +5,9 @@ import { fichaProducto, redireccionProducto, relacionados } from "@/lib/catalogo
 import { edadTexto, marcaVisible, moneda, nombreVisible, urlFoto, urlProducto } from "@/lib/formato";
 import { env } from "@/lib/env";
 import { negocio } from "@/lib/negocio";
+import { IMAGEN_GENERAL, ogBase, twitterBase } from "@/lib/metadatos";
+import { BotonCompartir } from "@/componentes/tienda/BotonCompartir";
+import { linkCorto, sitioCorto } from "@/lib/compartir";
 import { Galeria } from "@/componentes/tienda/Galeria";
 import { BotonWhatsApp } from "@/componentes/tienda/BotonWhatsApp";
 import { EtiquetaPrecio } from "@/componentes/tienda/EtiquetaPrecio";
@@ -20,11 +23,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await fichaProducto(decodeURIComponent(sku));
   if (!p) return { title: "Artículo no encontrado" };
   const nombre = nombreVisible(p.nombre, p.marca);
+  // Sin precio: las apps guardan la vista previa un tiempo y quedaría vieja después de un aumento
+  const description = `${nombre}, en ${p.categoria}. Consultá disponibilidad en ${negocio.nombre}, Coronel Moldes.`;
+  // La tarjeta (JPG 1200×630) sale bien en todas las apps; mientras no esté, la foto tal cual
+  // (algunas apps no muestran WebP) y si no hay foto, la tarjeta general del local.
+  const imagen = p.tarjeta
+    ? { url: urlFoto(p.tarjeta), width: 1200, height: 630, alt: nombre }
+    : p.ruta_full ? { url: urlFoto(p.ruta_full), alt: nombre } : IMAGEN_GENERAL;
   return {
     title: nombre,
-    description: `${nombre}, en ${p.categoria}. Consultá disponibilidad en ${negocio.nombre}, Coronel Moldes.`,
+    description,
     alternates: { canonical: urlProducto(p) },
-    openGraph: { title: nombre, images: p.ruta_full ? [urlFoto(p.ruta_full)] : [] },
+    openGraph: { ...ogBase, title: nombre, description, url: urlProducto(p), images: [imagen] },
+    twitter: twitterBase,
   };
 }
 
@@ -120,6 +131,23 @@ export default async function FichaProducto({ params }: Props) {
               <BotonWhatsApp p={p} />
               <div className="mt-2">
                 <BotonAgregarConsulta grande item={{ sku: p.sku, nombre: p.nombre, slug: p.slug, ruta_thumb: p.imagenes[0]?.thumb ?? null, agotado, marca: p.marca }} />
+              </div>
+              <div className="mt-2">
+                <BotonCompartir
+                  sku={p.sku}
+                  link={`${env.sitioUrl}${urlProducto(p)}`}
+                  datos={{
+                    nombre,
+                    marca: p.marca ? marcaVisible(p.marca) : null,
+                    foto: p.imagenes[0] ? urlFoto(p.imagenes[0].full) : null,
+                    precio: agotado ? null : p.precio,
+                    precioAnterior: p.precio_anterior,
+                    oferta,
+                    nuevo: p.es_nuevo,
+                    sitio: sitioCorto(env.sitioUrl),
+                    link: linkCorto(env.sitioUrl, p.sku),
+                  }}
+                />
               </div>
               <p className="mt-2 text-center text-sm text-gris">
                 {agotado ? "Te escribimos cuando vuelva a entrar." : "Te respondemos en el horario del local."}
