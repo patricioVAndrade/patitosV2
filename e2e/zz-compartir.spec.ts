@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Compartir un artículo: botón en la tienda (imagen + link, WhatsApp, Facebook, copiar) y la
+// Compartir un artículo: botón en la tienda (solo el link: menú del celular o copiar) y la
 // vista previa del link (etiquetas Open Graph + tarjeta JPG que se prepara desde el panel).
 // Corre después de flujo-completo.spec.ts (mismos datos de ejemplo).
 
@@ -41,29 +41,30 @@ test.describe("Compartir", () => {
     expect((await page.request.get("/og.jpg")).headers()["content-type"]).toMatch(/image\/jpeg/);
   });
 
-  test("botón Compartir: imagen con el link, WhatsApp, Facebook y copiar", async ({ page, context }) => {
+  test("botón Compartir artículo: manda solo el link (sin imagen ni descargas)", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto(await unArticuloConFoto(page));
-    const sku = (await page.getByText(/Código del artículo: PB-\d+/).textContent())!.match(/PB-\d+/)![0];
     const canonico = (await meta(page, "og:url"))!;
-
-    await page.getByRole("button", { name: "Compartir", exact: true }).click();
-    const dialogo = page.getByRole("dialog", { name: "Compartir" });
-    await expect(dialogo.getByTestId("imagen-compartir")).toBeVisible({ timeout: 20_000 });
-    await dialogo.getByRole("radio", { name: "Historia / estado" }).click();
-    await expect(dialogo.getByTestId("imagen-compartir")).toBeVisible({ timeout: 20_000 });
-    await expect(dialogo.getByRole("link", { name: "Imagen" })).toHaveAttribute("download", `patitos-${sku}-historia.jpg`);
-
-    const wa = new URL((await dialogo.getByRole("link", { name: "WhatsApp" }).getAttribute("href"))!);
-    expect(wa.hostname).toBe("wa.me");
-    expect(wa.searchParams.get("text")).toContain(canonico);
-    const fb = new URL((await dialogo.getByRole("link", { name: "Facebook" }).getAttribute("href"))!);
-    expect(fb.searchParams.get("u")).toBe(canonico);
-
-    await dialogo.getByRole("button", { name: "Copiar link" }).click();
-    await expect(dialogo.getByRole("button", { name: "Copiado" })).toBeVisible();
+    // sin menú de compartir (como en la PC) se copia el link
+    await page.evaluate(() => { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); delete (navigator as { share?: unknown }).share; });
+    await page.getByRole("button", { name: "Compartir artículo" }).click();
+    await expect(page.getByRole("button", { name: "¡Link copiado!" })).toBeVisible();
+    await expect(page.getByText("Pegalo en WhatsApp o donde quieras.")).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(canonico);
-    await expect(dialogo).toContainText("sticker «Enlace»");
+    await expect(page.getByTestId("imagen-compartir")).toHaveCount(0);
+  });
+
+  test("con menú de compartir (celular) manda el título y el link", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { compartido: unknown }).compartido = null;
+      Object.defineProperty(navigator, "share", { configurable: true, value: async (d: unknown) => { (window as unknown as { compartido: unknown }).compartido = d; } });
+    });
+    await page.goto(await unArticuloConFoto(page));
+    const canonico = (await meta(page, "og:url"))!;
+    await page.getByRole("button", { name: "Compartir artículo" }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { compartido: { url: string; title: string; files?: unknown } | null }).compartido)).toMatchObject({ url: canonico });
+    const datos = await page.evaluate(() => (window as unknown as { compartido: { files?: unknown } }).compartido);
+    expect(datos.files).toBeUndefined();
   });
 
   test.describe("con el panel", () => {
@@ -72,11 +73,14 @@ test.describe("Compartir", () => {
     test("preparar las vistas previas y que la ficha use la tarjeta", async ({ page }) => {
       await entrarComoAdmin(page);
       await page.goto(`${PANEL}/panel/revisar?ver=faltan`);
+      await expect(page.getByTestId("faltantes").or(page.getByText("No falta nada"))).toBeVisible();
       const aviso = page.getByTestId("preparar-tarjetas");
-      await expect(aviso).toContainText("sin vista previa para links");
-      await aviso.getByRole("button", { name: "Preparar vistas previas" }).click();
-      await expect(page.getByText(/vistas previas listas/)).toBeVisible({ timeout: 60_000 });
-      await expect(aviso).toHaveCount(0);
+      if (await aviso.count()) { // en una base recién cargada siempre está; si ya se prepararon, no
+        await expect(aviso).toContainText("sin vista previa para links");
+        await aviso.getByRole("button", { name: "Preparar vistas previas" }).click();
+        await expect(page.getByText(/vistas previas listas/)).toBeVisible({ timeout: 60_000 });
+        await expect(aviso).toHaveCount(0);
+      }
 
       await page.goto(await unArticuloConFoto(page));
       const imagen = (await meta(page, "og:image"))!;

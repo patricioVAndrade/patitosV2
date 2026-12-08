@@ -7,7 +7,6 @@ import { env } from "@/lib/env";
 import { negocio } from "@/lib/negocio";
 import { IMAGEN_GENERAL, ogBase, twitterBase } from "@/lib/metadatos";
 import { BotonCompartir } from "@/componentes/tienda/BotonCompartir";
-import { linkCorto, sitioCorto } from "@/lib/compartir";
 import { Galeria } from "@/componentes/tienda/Galeria";
 import { BotonWhatsApp } from "@/componentes/tienda/BotonWhatsApp";
 import { EtiquetaPrecio } from "@/componentes/tienda/EtiquetaPrecio";
@@ -133,21 +132,7 @@ export default async function FichaProducto({ params }: Props) {
                 <BotonAgregarConsulta grande item={{ sku: p.sku, nombre: p.nombre, slug: p.slug, ruta_thumb: p.imagenes[0]?.thumb ?? null, agotado, marca: p.marca }} />
               </div>
               <div className="mt-2">
-                <BotonCompartir
-                  sku={p.sku}
-                  link={`${env.sitioUrl}${urlProducto(p)}`}
-                  datos={{
-                    nombre,
-                    marca: p.marca ? marcaVisible(p.marca) : null,
-                    foto: p.imagenes[0] ? urlFoto(p.imagenes[0].full) : null,
-                    precio: agotado ? null : p.precio,
-                    precioAnterior: p.precio_anterior,
-                    oferta,
-                    nuevo: p.es_nuevo,
-                    sitio: sitioCorto(env.sitioUrl),
-                    link: linkCorto(env.sitioUrl, p.sku),
-                  }}
-                />
+                <BotonCompartir nombre={nombre} link={`${env.sitioUrl}${urlProducto(p)}`} />
               </div>
               <p className="mt-2 text-center text-sm text-gris">
                 {agotado ? "Te escribimos cuando vuelva a entrar." : "Te respondemos en el horario del local."}
