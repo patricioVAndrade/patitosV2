@@ -9,7 +9,7 @@ const FORMATOS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "i
 
 interface Detector { detect(fuente: HTMLVideoElement): Promise<{ rawValue: string }[]> }
 
-async function crearDetector(): Promise<Detector> {
+export async function crearDetector(): Promise<Detector> {
   const nativo = (globalThis as unknown as { BarcodeDetector?: { new (o: object): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector;
   if (nativo) {
     try {

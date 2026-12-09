@@ -34,14 +34,13 @@ export function Escanear({ abrirAlInicio }: { abrirAlInicio: boolean }) {
   const [buscando, setBuscando] = useState(false);
   const [producto, setProducto] = useState<Resumen | null>(null);
   const [noEncontrado, setNoEncontrado] = useState<string | null>(null);
-  const [continuo, setContinuo] = useState(true);
   const [listo, setListo] = useState(false);
+  const continuo = abrirAlInicio; // vino de «Guardar y escanear el próximo»: se sigue en esa racha
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- habilita el botón ya hidratado
     setListo(true);
-    try { setContinuo(localStorage.getItem("modoContinuo") !== "0"); } catch { /* sin storage */ }
-    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus(); // PC con lectora USB
   }, []);
 
   const procesar = useCallback(async (crudo: string) => {
@@ -73,38 +72,36 @@ export function Escanear({ abrirAlInicio }: { abrirAlInicio: boolean }) {
     avisar("Actualizado ✔");
   }
 
-  function alternarContinuo(v: boolean) {
-    setContinuo(v);
-    try { localStorage.setItem("modoContinuo", v ? "1" : "0"); } catch { /* sin storage */ }
-  }
-
   const foto = producto?.imagenes.slice().sort((a, b) => a.orden - b.orden)[0]?.ruta_thumb;
 
   return (
     <section className="space-y-3">
-      <button onClick={() => setCamara(true)} className="flex w-full flex-col items-center gap-1 rounded-3xl bg-coral py-6 text-lg font-semibold text-white shadow-[0_6px_18px_rgba(255,107,107,0.35)] active:scale-[0.99]">
-        <IconoEscanear className="size-10" />
-        Escanear con la cámara
-      </button>
+      <Link href="/panel/articulos/nuevo" className="flex w-full items-center justify-center gap-2 rounded-3xl bg-coral py-5 text-lg font-semibold text-white shadow-[0_6px_18px_rgba(255,107,107,0.35)] active:scale-[0.99]">
+        <IconoMas className="size-7" />
+        Cargar artículo nuevo
+      </Link>
 
-      <form onSubmit={(e) => { e.preventDefault(); procesar(codigo); setCodigo(""); }} className="flex gap-2">
-        <input
-          ref={input}
-          value={codigo}
-          onChange={(e) => setCodigo(e.target.value)}
-          placeholder="…o escribí el código / usá una lectora"
-          aria-label="Código"
-          className="campo"
-          autoComplete="off"
-          enterKeyHint="search"
-        />
-        <button className="btn-primario px-5" disabled={buscando || !listo}>{buscando ? "…" : "Buscar"}</button>
-      </form>
-
-      <label className="flex items-center gap-2 text-sm text-suave">
-        <input type="checkbox" checked={continuo} onChange={(e) => alternarContinuo(e.target.checked)} className="size-4 accent-coral" />
-        Modo continuo: después de guardar, vuelve a abrir la cámara
-      </label>
+      <div className="tarjeta space-y-2 p-3">
+        <div>
+          <h2 className="font-semibold">Buscar un artículo cargado</h2>
+          <p className="text-sm text-suave">Para editarlo, cambiarle fotos o marcarlo agotado.</p>
+        </div>
+        <form onSubmit={(e) => { e.preventDefault(); procesar(codigo); setCodigo(""); }} className="flex gap-2">
+          <input
+            ref={input}
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value)}
+            placeholder="Código o lector"
+            aria-label="Código"
+            className="campo min-w-0 flex-1"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
+          <button type="button" onClick={() => setCamara(true)} className="btn-claro px-3" aria-label="Escanear con la cámara"><IconoEscanear className="size-5" /></button>
+          <button className="btn-primario px-4" disabled={buscando || !listo}>{buscando ? "…" : "Buscar"}</button>
+        </form>
+        <p className="text-xs text-suave">Por nombre, en <Link href="/panel/articulos" className="underline underline-offset-2">Artículos</Link>.</p>
+      </div>
 
       {producto && (
         <div className="tarjeta border-2 border-coral p-3" data-testid="resultado">

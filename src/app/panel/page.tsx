@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
-import { IconoCaja } from "@/componentes/ui/Iconos";
+import { IconoCaja, IconoEscanear } from "@/componentes/ui/Iconos";
 import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
 
@@ -23,14 +23,22 @@ function Inicio() {
     : [];
   return (
     <div className="space-y-5">
-      <Link href="/panel/mostrador" className="tarjeta flex items-center gap-3 border-coral bg-coral/5 p-4 hover:bg-coral/10" data-testid="ir-mostrador">
-        <IconoCaja className="size-8 shrink-0 text-coral" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Mostrador</span>
-          <span className="block text-sm text-suave">Escaneá para ver el precio o para cobrar</span>
-        </span>
-        <span aria-hidden className="text-xl text-coral">→</span>
-      </Link>
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/panel/consultar" className="tarjeta flex flex-col gap-1 border-coral bg-coral/5 p-4 hover:bg-coral/10 sm:flex-row sm:items-center sm:gap-3" data-testid="ir-consultar">
+          <IconoEscanear className="size-8 shrink-0 text-coral" />
+          <span className="min-w-0">
+            <span className="block font-semibold">Consultar precio</span>
+            <span className="block text-sm text-suave">Pasá el producto y ves el precio</span>
+          </span>
+        </Link>
+        <Link href="/panel/cobrar" className="tarjeta flex flex-col gap-1 border-coral bg-coral/5 p-4 hover:bg-coral/10 sm:flex-row sm:items-center sm:gap-3" data-testid="ir-cobrar">
+          <IconoCaja className="size-8 shrink-0 text-coral" />
+          <span className="min-w-0">
+            <span className="block font-semibold">Cobrar</span>
+            <span className="block text-sm text-suave">Armá la cuenta y guardá la venta</span>
+          </span>
+        </Link>
+      </div>
       <Escanear abrirAlInicio={abrir} />
       <section aria-label="Resumen" className="grid grid-cols-3 gap-2">
         {tarjetas.map((c) => (

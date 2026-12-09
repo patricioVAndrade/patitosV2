@@ -4,12 +4,13 @@ import { usePathname } from "next/navigation";
 import type { Perfil } from "@/lib/supabase/database.types";
 import { puede } from "@/lib/permisos";
 import { env } from "@/lib/env";
-import { IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoCheck, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas } from "@/componentes/ui/Iconos";
+import { IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoCheck, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear } from "@/componentes/ui/Iconos";
 
 /** Herramientas: en la PC van en la barra lateral; en el celular, dentro de "Más". */
 export function herramientasPanel(perfil: Perfil) {
   return [
-    { href: "/panel/ventas", texto: "Ventas de hoy", Icono: IconoVentas, detalle: "Lo cobrado en el mostrador, por forma de pago" },
+    { href: "/panel/masiva", texto: "Masiva", Icono: IconoFotos, detalle: "Subir muchas fotos juntas y cargarlas de a una" },
+    { href: "/panel/ventas", texto: "Ventas de hoy", Icono: IconoVentas, detalle: "Lo cobrado, por forma de pago" },
     { href: "/panel/formas-pago", texto: "Formas de pago", Icono: IconoTarjeta, detalle: "Recargo con tarjeta y cuotas" },
     { href: "/panel/factura", texto: "Desde factura", Icono: IconoFactura, detalle: "Cargar los artículos nuevos de un pedido en PDF" },
     { href: "/panel/revisar", texto: "¿Sigue habiendo?", Icono: IconoCheck, detalle: "Artículos para revisar y datos que faltan" },
@@ -28,8 +29,8 @@ export function NavPanel({ perfil }: { perfil: Perfil }) {
   const principales: Item[] = [
     { href: "/panel", texto: "Inicio", Icono: IconoInicio, exacto: true },
     { href: "/panel/articulos", texto: "Artículos", Icono: IconoLista },
-    { href: "/panel/mostrador", texto: "Mostrador", Icono: IconoCaja },
-    { href: "/panel/masiva", texto: "Masiva", Icono: IconoFotos },
+    { href: "/panel/consultar", texto: "Consultar", Icono: IconoEscanear },
+    { href: "/panel/cobrar", texto: "Cobrar", Icono: IconoCaja },
   ];
   const herramientas = herramientasPanel(perfil);
   const items: Item[] = [...principales, ...herramientas];

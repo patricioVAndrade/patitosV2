@@ -140,7 +140,6 @@ test.describe("Panel", () => {
   test("código desconocido → artículo nuevo con foto y marca nueva → aparece en la web", async ({ page }) => {
     test.skip(FOTOS.length < 1, "Definí E2E_FOTOS con rutas de imágenes");
     await ingresarCon(page, ADMIN, "Pato");
-    await page.getByLabel("Modo continuo: después de guardar, vuelve a abrir la cámara").uncheck();
     await page.getByLabel("Código").fill("7790000000017");
     await page.getByRole("button", { name: "Buscar" }).click();
     await page.getByRole("link", { name: /Crear artículo nuevo/ }).click();

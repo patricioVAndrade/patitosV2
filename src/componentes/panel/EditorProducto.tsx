@@ -80,6 +80,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState<string[]>([]);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
+  const [codigoAjeno, setCodigoAjeno] = useState<{ codigo: string; id: string; nombre: string } | null>(null);
   const [sugerencias, setSugerencias] = useState<ItemLista[]>([]);
   const [masOpciones, setMasOpciones] = useState(!!b);
 
@@ -140,12 +141,33 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     });
   }
 
-  function agregarCodigo(crudo: string) {
+  async function agregarCodigo(crudo: string) {
     const c = crudo.trim().toUpperCase().replace(/\s+/g, "");
     if (!c) return;
     if (codigos.some((x) => x.codigo === c)) return avisar("Ese código ya está en la lista", "info");
-    setCodigos((cs) => [...cs, { codigo: c, tipo: esCodigoDeBarras(c) ? "barras" : "legado", proveedor_id: null }]);
     setNuevoCodigo("");
+    // ¿ya es de otro artículo? ¿está en la lista de algún proveedor?
+    const { data: r } = await supabase.rpc("buscar_codigo", { p_codigo: c });
+    if (r?.tipo === "producto" && r.producto_id !== p?.id) {
+      const { data: otro } = await supabase.from("productos").select("nombre,sku").eq("id", r.producto_id).maybeSingle();
+      setCodigoAjeno({ codigo: c, id: r.producto_id, nombre: otro ? `${otro.nombre} (${otro.sku})` : "otro artículo" });
+      return;
+    }
+    if (r?.tipo === "lista" && !p) {
+      // artículo nuevo: completar con la lista lo que todavía esté vacío
+      const it = r.item;
+      if (!nombre.trim()) setNombre(it.nombre);
+      const cat = listas.categorias.find((x) => normalizar(x.nombre) === normalizar(it.categoria ?? ""));
+      if (cat && !nombre.trim()) setCategoriaId(cat.id);
+      if (it.marca && !marcaTexto) setMarcaTexto(it.marca);
+      if (proveedorId === null) setProveedorId(it.proveedor_id);
+      if (it.precio_sugerido !== null && !precio) setPrecio(String(it.precio_sugerido));
+      if (it.costo !== null && !costo) setCosto(String(it.costo));
+      setCodigos((cs) => [...cs, { codigo: c, tipo: "proveedor", proveedor_id: it.proveedor_id }]);
+      return avisar(`Está en la lista de ${it.proveedor}: completé lo que faltaba`, "info");
+    }
+    setCodigos((cs) => [...cs, { codigo: c, tipo: esCodigoDeBarras(c) ? "barras" : "legado", proveedor_id: null }]);
+    avisar(`Código ${c} agregado ✔`, "info");
   }
 
   async function resolverMarca(): Promise<number | null> {
@@ -411,7 +433,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
 
       {/* CÓDIGOS */}
       <section className="tarjeta space-y-2 p-3">
-        <h2 className="text-sm font-semibold">Códigos con los que se encuentra</h2>
+        <h2 className="text-sm font-semibold">Código de barras</h2>
+        <p className="text-xs text-suave">Escanealo para que después se encuentre al consultar el precio o cobrar. Puede tener más de uno.</p>
         <ul className="flex flex-wrap gap-2" data-testid="codigos">
           {codigos.map((c) => (
             <li key={c.codigo} className="chip font-mono">
@@ -422,12 +445,23 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           ))}
           {codigos.length === 0 && <li className="text-sm text-suave">Ninguno (se encuentra por su SKU)</li>}
         </ul>
+        <button type="button" onClick={() => setEscanerAbierto(true)} className={`w-full py-3 ${codigos.length ? "btn-claro" : "btn-primario"}`}>
+          <IconoEscanear className="size-5" /> {codigos.length ? "Escanear otro código" : "Escanear código"}
+        </button>
         <div className="flex gap-2">
           <input value={nuevoCodigo} onChange={(e) => setNuevoCodigo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarCodigo(nuevoCodigo); } }}
-            placeholder="Agregar código" aria-label="Agregar código" className="campo font-mono" />
+            placeholder="…o escribilo" aria-label="Agregar código" className="campo min-w-0 flex-1 font-mono placeholder:font-sans" />
           <button type="button" onClick={() => agregarCodigo(nuevoCodigo)} className="btn-claro">Agregar</button>
-          <button type="button" onClick={() => setEscanerAbierto(true)} className="btn-claro" aria-label="Escanear código"><IconoEscanear /></button>
         </div>
+        {codigoAjeno && (
+          <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-sm" role="alert">
+            <p>El código <strong className="font-mono">{codigoAjeno.codigo}</strong> ya es de <strong>{codigoAjeno.nombre}</strong>. No lo agregué.</p>
+            <div className="mt-2 flex gap-2">
+              <a href={`/panel/articulos/${codigoAjeno.id}`} target="_blank" rel="noopener" className="btn-claro flex-1 py-1.5 text-xs">Ver ese artículo</a>
+              <button type="button" onClick={() => setCodigoAjeno(null)} className="btn-claro flex-1 py-1.5 text-xs">Entendido</button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* MÁS OPCIONES */}

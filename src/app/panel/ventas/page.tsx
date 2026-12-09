@@ -11,7 +11,7 @@ import { hoyArgentina } from "@/lib/temporada";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Argentina/Buenos_Aires" });
 
-/** Ventas guardadas desde el Mostrador, por día, con el total por forma de pago. */
+/** Ventas guardadas desde «Cobrar», por día, con el total por forma de pago. */
 export default function PaginaVentas() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
@@ -91,7 +91,7 @@ export default function PaginaVentas() {
           )}
         </>
       )}
-      <Link href="/panel/mostrador" className="btn-primario w-full">Ir al mostrador</Link>
+      <Link href="/panel/cobrar" className="btn-primario w-full">Ir a Cobrar</Link>
     </div>
   );
 }

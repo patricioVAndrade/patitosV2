@@ -9,7 +9,7 @@ import { moneda } from "@/lib/formato";
 import { conRecargo, valorCuota, type FormaPago } from "@/lib/mostrador";
 import { puede } from "@/lib/permisos";
 
-/** Formas de pago del mostrador: el recargo (%) sobre el precio de lista y las cuotas. */
+/** Formas de pago de «Cobrar» y «Consultar precio»: el recargo (%) sobre el precio de lista y las cuotas. */
 export default function PaginaFormasPago() {
   const supabase = supabaseNavegador();
   const { avisar, perfil } = usePanel();
@@ -47,7 +47,7 @@ export default function PaginaFormasPago() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Formas de pago</h1>
-        <p className="text-sm text-suave">El precio cargado es el de lista. Acá se pone cuánto se le suma con cada forma de pago; el mostrador lo calcula solo.
+        <p className="text-sm text-suave">El precio cargado es el de lista. Acá se pone cuánto se le suma con cada forma de pago; Cobrar y Consultar precio lo calculan solos.
           {!admin && " Solo el administrador puede cambiarlas."}</p>
       </div>
       <ul className="space-y-2" data-testid="formas-pago">

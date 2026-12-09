@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Mostrador: consultar precio escaneando (como un lector USB, que «escribe» y da Enter), cobrar con
-// formas de pago y cuotas, ventas de hoy (con anular) y formas de pago editables.
+// Consultar precio escaneando (como un lector USB, que «escribe» y da Enter), cobrar con formas de
+// pago y cuotas, ventas de hoy (con anular) y formas de pago editables.
 // Usa el «Auto de prueba e2e» con su código de barras, que crea flujo-completo.spec.ts.
 
 const PANEL = process.env.E2E_ADMIN_URL ?? "";
@@ -17,8 +17,8 @@ async function entrarComoAdmin(page: Page) {
 }
 
 /** Como un lector de códigos: teclea rápido y Enter, sin tocar ningún campo antes. */
-async function escanear(page: Page, codigo: string) {
-  await page.getByRole("heading", { name: "Mostrador" }).click();
+async function escanear(page: Page, codigo: string, titulo: string) {
+  await page.getByRole("heading", { name: titulo, exact: true }).click();
   await page.keyboard.type(codigo, { delay: 5 });
   await page.keyboard.press("Enter");
 }
@@ -27,35 +27,51 @@ const pesos = (texto: string | null) => Number((texto ?? "").replace(/[^\d,]/g, 
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("Mostrador", () => {
+test.describe("Consultar precio y cobrar", () => {
   test.skip(!PANEL, "Definí E2E_ADMIN_URL");
 
-  test("consultar precio, código no cargado, cobrar y anular", async ({ page }) => {
+  test("consultar precio y código no cargado", async ({ page }) => {
     await entrarComoAdmin(page);
-    await page.getByTestId("ir-mostrador").click();
-    await expect(page).toHaveURL(/\/panel\/mostrador$/);
-    await page.evaluate(() => localStorage.removeItem("patitos.mostrador.cuenta"));
-    await page.reload();
+    await page.getByTestId("ir-consultar").click();
+    await expect(page).toHaveURL(/\/panel\/consultar$/);
+    await page.getByRole("radio", { name: "Sin cámara" }).click();
+    await expect(page.getByTestId("esperando")).toBeVisible();
 
-    // escanear en reposo: precio real en grande, con las cuotas
-    await escanear(page, CODIGO);
+    // precio real en grande, con las cuotas
+    const T = "Consultar precio";
+    await escanear(page, CODIGO, T);
     const ficha = page.getByTestId("ficha-precio");
     await expect(ficha).toContainText(/auto de prueba e2e/i);
-    const precio = pesos(await ficha.getByTestId("precio").textContent());
-    expect(precio).toBeGreaterThan(0);
-    await expect(ficha.getByTestId("cuotas")).toContainText("3 ×");
-    await expect(page.getByTestId("modo")).toHaveText("Consultando precios");
+    expect(pesos(await ficha.getByTestId("precio").textContent())).toBeGreaterThan(0);
+    await expect(ficha.getByTestId("cuotas")).toContainText("3 cuotas de");
 
     // un código que no está cargado queda anotado
-    await escanear(page, "7790000099999");
+    await escanear(page, "7790000099999", T);
     await expect(page.getByTestId("no-encontrado")).toContainText("7790000099999");
     await expect(page.getByTestId("codigos-faltan")).toContainText("7790000099999");
 
-    // cobrar: «Cobrar este», el mismo otra vez suma 1, y un «Varios»
-    await escanear(page, CODIGO);
-    await page.getByRole("button", { name: "Cobrar este" }).click();
-    await expect(page.getByTestId("modo")).toHaveText(/^Cobrando/);
-    await escanear(page, CODIGO);
+    // la cámara elegida se recuerda; el link viejo del mostrador lleva a Cobrar
+    await page.reload();
+    await expect(page.getByRole("radio", { name: "Sin cámara" })).toHaveAttribute("aria-checked", "true");
+    await page.goto(`${PANEL}/panel/mostrador`);
+    await expect(page).toHaveURL(/\/panel\/cobrar$/);
+  });
+
+  test("cobrar y anular", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await page.getByTestId("ir-cobrar").click();
+    await expect(page).toHaveURL(/\/panel\/cobrar$/);
+    await page.evaluate(() => localStorage.removeItem("patitos.mostrador.cuenta"));
+    await page.reload();
+    await expect(page.getByTestId("modo")).toHaveText("Cuenta vacía");
+
+    // todo lo que se escanea se suma; el mismo otra vez suma 1
+    const T = "Cobrar";
+    await escanear(page, CODIGO, T);
+    await expect(page.getByTestId("modo")).toHaveText("1 artículo");
+    const precio = pesos(await page.getByTestId("total").textContent());
+    expect(precio).toBeGreaterThan(0);
+    await escanear(page, CODIGO, T);
     await expect(page.getByTestId("cuenta").getByLabel("Cantidad")).toHaveText("2");
     // un artículo sin código, buscado por nombre, se suma con su precio
     await page.getByLabel("Buscar por nombre").fill("auto de prueba");
@@ -63,9 +79,9 @@ test.describe("Mostrador", () => {
     await expect(page.getByTestId("cuenta").locator("li")).toHaveCount(1);
     await expect(page.getByTestId("cuenta").getByLabel("Cantidad")).toHaveText("3");
     await page.getByRole("button", { name: "Uno menos de AUTO DE PRUEBA E2E", exact: true }).click();
-    await page.getByRole("button", { name: "+ Varios (sin código)" }).click();
+    await page.getByRole("button", { name: "+ Varios (sin código" }).click();
     await page.getByLabel("Monto").fill("1000");
-    await page.getByRole("button", { name: "Sumar", exact: true }).click();
+    await page.getByRole("button", { name: "Sumar", exact: true }).last().click();
     const total = precio * 2 + 1000;
     expect(pesos(await page.getByTestId("total").textContent())).toBe(total);
 
@@ -79,10 +95,10 @@ test.describe("Mostrador", () => {
     expect(pesos(await cobrar.textContent())).toBe(conRecargo);
     await cobrar.click();
     await expect(page.getByText(/Venta guardada/)).toBeVisible();
-    await expect(page.getByTestId("modo")).toHaveText("Consultando precios");
+    await expect(page.getByTestId("modo")).toHaveText("Cuenta vacía");
 
     // ventas de hoy: con el total por forma de pago; anular
-    await page.getByRole("link", { name: "Ver ventas de hoy" }).click();
+    await page.getByRole("link", { name: "Ventas de hoy" }).last().click();
     await expect(page.getByTestId("resumen-ventas")).toContainText("Crédito 3 cuotas");
     const venta = page.getByTestId("lista-ventas").locator("> li").first();
     await expect(venta).toContainText(/auto de prueba e2e/i);
@@ -93,7 +109,21 @@ test.describe("Mostrador", () => {
     await expect(page.getByTestId("lista-ventas").locator("> li").first()).toContainText("ANULADA");
   });
 
-  test("formas de pago: el admin cambia el recargo y el mostrador lo usa", async ({ page }) => {
+  test("al cargar un artículo, un código que ya es de otro avisa y no se agrega", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await page.getByRole("link", { name: "Cargar artículo nuevo" }).click();
+    await expect(page.getByRole("button", { name: "Escanear código" })).toBeVisible();
+    await page.getByLabel("Agregar código").fill(CODIGO);
+    await page.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "ya es de" })).toContainText(/AUTO DE PRUEBA E2E/i);
+    await expect(page.getByTestId("codigos")).not.toContainText(CODIGO);
+    // uno nuevo sí se agrega
+    await page.getByLabel("Agregar código").fill("7790000088881");
+    await page.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect(page.getByTestId("codigos")).toContainText("7790000088881");
+  });
+
+  test("formas de pago: el admin cambia el recargo y Consultar lo usa", async ({ page }) => {
     await entrarComoAdmin(page);
     await page.goto(`${PANEL}/panel/formas-pago`);
     const credito1 = page.getByTestId("formas-pago").locator("> li").filter({ has: page.locator('input[value="Crédito 1 cuota"]') });
@@ -101,8 +131,9 @@ test.describe("Mostrador", () => {
     await credito1.getByRole("button", { name: "Guardar" }).click();
     await expect(page.getByText(/guardado/)).toBeVisible();
 
-    await page.goto(`${PANEL}/panel/mostrador`);
-    await escanear(page, CODIGO);
+    await page.goto(`${PANEL}/panel/consultar`);
+    await page.getByRole("radio", { name: "Sin cámara" }).click();
+    await escanear(page, CODIGO, "Consultar precio");
     const precio = pesos(await page.getByTestId("precio").textContent());
     await expect(page.getByTestId("cuotas")).toContainText(new Intl.NumberFormat("es-AR").format(Math.round(precio * 1.06)));
 
