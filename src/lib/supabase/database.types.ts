@@ -173,6 +173,8 @@ export type Database = {
       productos_privado: Tabla<ProductoPrivado, "producto_id">;
       config: Tabla<{ clave: string; valor: Json; descripcion: string | null }, "clave" | "valor">;
       ajustes_precio: Tabla<AjustePrecio, "descripcion" | "criterio" | "porcentaje">;
+      formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
+      codigos_no_encontrados: Tabla<{ codigo: string; veces: number; ultima_vez: string }, "codigo">;
       tarjetas: Tabla<{ producto_id: string; ruta: string; firma: string; creada: string }, "producto_id" | "ruta" | "firma">;
     };
     Views: {
@@ -209,6 +211,10 @@ export type Database = {
       pendientes_revision: { Args: { p_dias?: number; p_limite?: number }; Returns: { total: number; items: ItemRevision[] } };
       marcar_revisado: { Args: { p_ids: string[] }; Returns: number };
       datos_faltantes: { Args: { p_limite?: number }; Returns: Partial<Record<GrupoFaltante, { total: number; items: ItemSimple[] }>> };
+      consulta_mostrador: { Args: { p_codigo: string }; Returns: ConsultaMostrador | null };
+      registrar_venta: { Args: { p_forma_pago: number; p_items: Json }; Returns: { id: number; total: number } };
+      anular_venta: { Args: { p_id: number }; Returns: null };
+      ventas_del_dia: { Args: { p_dia?: string | null }; Returns: VentasDelDia };
       guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
       resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
@@ -273,4 +279,24 @@ export type ResumenCartitas = {
   /** Lo que escribieron (no está en el catálogo): para pedirlo al proveedor */
   textos: { texto: string; veces: number }[];
   articulos: { id: string; sku: string; nombre: string; ruta_thumb: string | null; veces: number }[];
+};
+
+/** Lo que ve el mostrador al escanear: precio REAL de venta (nunca el costo). */
+export type ConsultaMostrador =
+  | { encontrado: false; codigo: string }
+  | {
+      encontrado: true; codigo: string; id: string; sku: string; nombre: string; marca: string | null;
+      precio: number | null; precio_anterior: number | null; en_oferta: boolean;
+      disponibilidad: Disponibilidad; estado: string; ruta_thumb: string | null; ruta_full: string | null;
+    };
+
+export type VentaDelDia = {
+  id: number; fecha: string; forma_pago: string; recargo: number; cuotas: number; subtotal: number; total: number;
+  anulada: boolean; quien: string | null;
+  items: { nombre: string; sku: string | null; precio: number; cantidad: number }[];
+};
+export type VentasDelDia = {
+  dia: string; cantidad: number; total: number;
+  por_forma: { forma_pago: string; cantidad: number; total: number }[];
+  ventas: VentaDelDia[];
 };

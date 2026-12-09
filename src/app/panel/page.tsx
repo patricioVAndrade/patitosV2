@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { IconoCaja } from "@/componentes/ui/Iconos";
 import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
 
@@ -22,6 +23,14 @@ function Inicio() {
     : [];
   return (
     <div className="space-y-5">
+      <Link href="/panel/mostrador" className="tarjeta flex items-center gap-3 border-coral bg-coral/5 p-4 hover:bg-coral/10" data-testid="ir-mostrador">
+        <IconoCaja className="size-8 shrink-0 text-coral" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Mostrador</span>
+          <span className="block text-sm text-suave">Escaneá para ver el precio o para cobrar</span>
+        </span>
+        <span aria-hidden className="text-xl text-coral">→</span>
+      </Link>
       <Escanear abrirAlInicio={abrir} />
       <section aria-label="Resumen" className="grid grid-cols-3 gap-2">
         {tarjetas.map((c) => (

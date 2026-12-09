@@ -150,7 +150,7 @@ export function Escanear({ abrirAlInicio }: { abrirAlInicio: boolean }) {
   );
 }
 
-function NoEncontrado({ codigo, continuo, alAsignar }: { codigo: string; continuo: boolean; alAsignar: (id: string) => void }) {
+export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: string; continuo?: boolean; alAsignar: (id: string) => void }) {
   const supabase = supabaseNavegador();
   const [texto, setTexto] = useState("");
   const [opciones, setOpciones] = useState<{ id: string; sku: string; nombre: string }[]>([]);

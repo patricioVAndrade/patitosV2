@@ -34,3 +34,6 @@ export const IconoLink = ({ className }: P) => (<svg {...base(className)}><path 
 export const IconoPublicar = ({ className }: P) => (<svg {...base(className)}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M7 9h10M7 13h10M7 17h5" /></svg>);
 export const IconoEstrella = ({ className }: P) => (<svg {...base(className)}><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z" /></svg>);
 export const IconoCarta = ({ className }: P) => (<svg {...base(className)}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>);
+export const IconoCaja = ({ className }: P) => (<svg {...base(className)}><rect x="3" y="10" width="18" height="10" rx="2" /><path d="M7 10V5h7v5M16 7h3v3M7 14h2m3 0h2m3 0h0M7 17h10" /></svg>);
+export const IconoTarjeta = ({ className }: P) => (<svg {...base(className)}><rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="M2.5 10h19M6 15h4" /></svg>);
+export const IconoVentas = ({ className }: P) => (<svg {...base(className)}><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6" /></svg>);
