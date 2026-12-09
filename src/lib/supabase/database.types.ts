@@ -178,6 +178,7 @@ export type Database = {
     Views: {
       v_catalogo: { Row: ItemCatalogo; Relationships: [] };
       v_producto: { Row: FichaProducto; Relationships: [] };
+      v_web: { Row: { temporada: Json | null; aviso: Json | null }; Relationships: [] };
       v_categorias: { Row: { id: number; nombre: string; slug: string; orden: number; cantidad: number }; Relationships: [] };
       v_marcas: { Row: { slug: string; nombre: string; cantidad: number }; Relationships: [] };
     };
@@ -208,6 +209,9 @@ export type Database = {
       pendientes_revision: { Args: { p_dias?: number; p_limite?: number }; Returns: { total: number; items: ItemRevision[] } };
       marcar_revisado: { Args: { p_ids: string[] }; Returns: number };
       datos_faltantes: { Args: { p_limite?: number }; Returns: Partial<Record<GrupoFaltante, { total: number; items: ItemSimple[] }>> };
+      guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
+      enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
+      resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
       tarjetas_pendientes: {
         Args: { p_ids?: string[] | null; p_limite?: number };
         Returns: { total: number; items: { id: string; sku: string; ruta_full: string; firma: string }[] };
@@ -263,3 +267,10 @@ export type AnalisisFactura = {
   items: ItemFactura[];
 };
 export type ResultadoCargaFactura = { creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number };
+
+export type ResumenCartitas = {
+  total: number;
+  /** Lo que escribieron (no está en el catálogo): para pedirlo al proveedor */
+  textos: { texto: string; veces: number }[];
+  articulos: { id: string; sku: string; nombre: string; ruta_thumb: string | null; veces: number }[];
+};

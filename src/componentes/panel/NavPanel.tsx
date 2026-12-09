@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import type { Perfil } from "@/lib/supabase/database.types";
 import { puede } from "@/lib/permisos";
 import { env } from "@/lib/env";
-import { IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoCheck, IconoFactura } from "@/componentes/ui/Iconos";
+import { IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoCheck, IconoFactura, IconoEstrella, IconoCarta } from "@/componentes/ui/Iconos";
 
 /** Herramientas: en la PC van en la barra lateral; en el celular, dentro de "Más". */
 export function herramientasPanel(perfil: Perfil) {
@@ -12,6 +12,8 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/factura", texto: "Desde factura", Icono: IconoFactura, detalle: "Cargar los artículos nuevos de un pedido en PDF" },
     { href: "/panel/revisar", texto: "¿Sigue habiendo?", Icono: IconoCheck, detalle: "Artículos para revisar y datos que faltan" },
     { href: "/panel/repetidos", texto: "Repetidos", Icono: IconoUnir, detalle: "Artículos que parecen cargados dos veces" },
+    { href: "/panel/web", texto: "Web: Navidad y aviso", Icono: IconoEstrella, detalle: "Decoración navideña y aviso de horarios" },
+    { href: "/panel/cartitas", texto: "Cartitas", Icono: IconoCarta, detalle: "Lo que piden en las cartitas para Papá Noel" },
     { href: "/panel/precios", texto: "Precios", Icono: IconoEtiqueta, detalle: "Aumentos por marca, proveedor o categoría" },
     ...(puede.verHistorial(perfil.rol) ? [{ href: "/panel/historial", texto: "Historial", Icono: IconoReloj, detalle: "Quién cambió qué y cuándo" }] : []),
     ...(puede.administrarUsuarios(perfil.rol) ? [{ href: "/panel/usuarios", texto: "Usuarios", Icono: IconoUsuarios, detalle: "Aprobar y bloquear al personal" }] : []),

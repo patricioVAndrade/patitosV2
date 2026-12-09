@@ -14,9 +14,15 @@ function Estrellas() {
   );
 }
 
-export function Pie() {
+export function Pie({ navidad = false }: { navidad?: boolean }) {
   return (
     <footer className="mt-16 bg-patito text-azul">
+      {navidad && (
+        <div className="bg-pino text-white">
+          <p className="mx-auto max-w-6xl px-4 py-3 text-center font-display text-xl">¡Felices fiestas les desea toda la familia de Patito’s!</p>
+          <div className="pie-navidad bg-patito" aria-hidden />
+        </div>
+      )}
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:grid-cols-[1.3fr_1fr_1fr]">
         <div>
           <Estrellas />

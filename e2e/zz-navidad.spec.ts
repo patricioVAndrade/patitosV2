@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Navidad: decoración prendida desde el panel, aviso de horarios, cartita para Papá Noel
+// (con deseos del catálogo y escritos) y el resumen de lo que piden.
+// Corre al final: cambia la temporada de la web.
+
+const PANEL = process.env.E2E_ADMIN_URL ?? "";
+
+async function entrarComoAdmin(page: Page) {
+  await page.goto(`${PANEL}/panel`);
+  await page.getByRole("button", { name: "Ingresar con Google" }).click();
+  await page.getByLabel("Email").fill("pato08070@gmail.com");
+  await page.getByLabel("Nombre").fill("Pato");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.waitForLoadState("networkidle");
+}
+
+async function temporada(page: Page, modo: "Por fechas" | "Siempre" | "Apagada", aviso?: string) {
+  await page.goto(`${PANEL}/panel/web`);
+  await page.getByRole("radio", { name: new RegExp(`^${modo}`) }).click();
+  if (aviso !== undefined) await page.getByLabel(/^Texto/).fill(aviso);
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText(/Guardado/)).toBeVisible();
+}
+
+const deseo = `una bici celeste ${Date.now().toString().slice(-5)}`;
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("Navidad", () => {
+  test.skip(!PANEL, "Definí E2E_ADMIN_URL");
+
+  test("se prende desde el panel, con el aviso de horarios", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await temporada(page, "Siempre", "24 y 31 abrimos de 9 a 13 h");
+    await page.goto("/");
+    await expect(page.getByTestId("aviso-web")).toContainText("24 y 31 abrimos de 9 a 13 h");
+    await expect(page.getByRole("heading", { level: 1, name: "¡Ya llegó la Navidad!" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lo nuevo para Navidad" })).toBeVisible();
+    await page.getByRole("link", { name: "Escribir mi cartita" }).click();
+    await expect(page).toHaveURL(/\/cartita$/);
+  });
+
+  test("cartita: lo que no está en la web y lo del catálogo", async ({ page }) => {
+    // una búsqueda sin resultados lleva a la cartita con eso ya escrito
+    await page.goto(`/?q=${encodeURIComponent(deseo)}`);
+    await page.getByRole("link", { name: /Pedíselo a Papá Noel/ }).click();
+    await expect(page.getByTestId("deseos")).toContainText(deseo);
+
+    await page.getByLabel("Me llamo").fill("Tomi");
+    await page.getByLabel("Escribí lo que quieras pedir").fill("un perrito de peluche");
+    await page.getByRole("button", { name: "Sumar" }).click();
+    await page.getByLabel("…o elegilo del catálogo").fill("pelota");
+    await page.getByTestId("resultados-cartita").locator("button").first().click();
+    await expect(page.getByTestId("deseos").locator("li")).toHaveCount(3);
+
+    await page.getByRole("button", { name: "¡Lista! Ver mi cartita" }).click();
+    await expect(page.getByTestId("imagen-cartita")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("link", { name: "Descargar" })).toHaveAttribute("download", /^cartita-papa-noel-tomi\.jpg$/);
+    const wa = decodeURIComponent((await page.getByRole("link", { name: "¿Lo tienen?" }).getAttribute("href")) ?? "");
+    expect(wa).toContain("cartita para Papá Noel de Tomi");
+    expect(wa).toContain(deseo);
+    expect(wa).toMatch(/Cód: PB-\d+/);
+  });
+
+  test("el panel muestra lo que piden y no está en la web", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await page.goto(`${PANEL}/panel/cartitas`);
+    await expect(page.getByTestId("cartitas-textos")).toContainText(deseo);
+    await expect(page.getByTestId("cartitas-textos")).toContainText("un perrito de peluche");
+    await expect(page.getByTestId("mas-pedidos")).toContainText(/pelota/i);
+  });
+
+  test("apagada: la web vuelve a la normalidad", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await temporada(page, "Apagada", "");
+    await page.goto("/");
+    await expect(page.getByTestId("aviso-web")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "¡Ya llegó la Navidad!" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Recién llegados" })).toBeVisible();
+    await temporada(page, "Por fechas");
+  });
+});

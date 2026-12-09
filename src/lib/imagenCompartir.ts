@@ -17,16 +17,18 @@ export type DatosImagen = {
   /** Link corto que se imprime en la imagen ("patitosbebe.com.ar/p/PB-000123"), para historias,
    *  donde el link no viaja con la imagen. Si falta, se imprime solo el sitio. */
   link?: string;
+  /** Versión navideña: luces, nieve, gorrito en el logo, moño en la etiqueta y franja verde. */
+  navidad?: boolean;
 };
 
-const C = {
+export const C = {
   azul: "#1f2a44", gris: "#5b6475", patito: "#ffe500", rojo: "#e8444b", rojoTexto: "#c8243a",
   celeste: "#00cccb", celesteClaro: "#e3f8f8", celesteTexto: "#00706f", linea: "#e4e7ee", verde: "#17804a",
 };
-const DISPLAY = '"Bagel Fat One", "Fredoka", sans-serif';
-const LECTURA = '"Lexend", system-ui, sans-serif';
+export const DISPLAY = '"Bagel Fat One", "Fredoka", sans-serif';
+export const LECTURA = '"Lexend", system-ui, sans-serif';
 
-function cargarImagen(src: string): Promise<HTMLImageElement | null> {
+export function cargarImagen(src: string): Promise<HTMLImageElement | null> {
   return new Promise((ok) => {
     const img = new Image();
     img.crossOrigin = "anonymous"; // si no, el navegador no deja exportar el dibujo
@@ -37,7 +39,7 @@ function cargarImagen(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** Tamaño de letra (≤ máximo) para que el texto entre en `ancho` en una sola línea. */
-function ajustar(ctx: CanvasRenderingContext2D, texto: string, ancho: number, maximo: number, familia: string, peso: string): number {
+export function ajustar(ctx: CanvasRenderingContext2D, texto: string, ancho: number, maximo: number, familia: string, peso: string): number {
   let tam = maximo;
   ctx.font = `${peso} ${tam}px ${familia}`;
   while (tam > 16 && ctx.measureText(texto).width > ancho) {
@@ -48,7 +50,7 @@ function ajustar(ctx: CanvasRenderingContext2D, texto: string, ancho: number, ma
 }
 
 /** Parte un texto en líneas que entren en `ancho`; si sobra, la última termina en "…". */
-function lineas(ctx: CanvasRenderingContext2D, texto: string, ancho: number, maximo: number): string[] {
+export function lineas(ctx: CanvasRenderingContext2D, texto: string, ancho: number, maximo: number): string[] {
   const palabras = texto.split(/\s+/);
   const res: string[] = [];
   let actual = "";
@@ -95,7 +97,7 @@ function estrella(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: numb
 }
 
 /** Etiqueta de precio amarilla con borde rojo, como en la web. (x, y) = esquina izquierda, centro vertical. */
-function etiquetaPrecio(ctx: CanvasRenderingContext2D, x: number, y: number, precio: number, anterior: number | null, tam: number) {
+function etiquetaPrecio(ctx: CanvasRenderingContext2D, x: number, y: number, precio: number, anterior: number | null, tam: number, conMono = false) {
   ctx.save();
   ctx.font = `${tam}px ${DISPLAY}`;
   const textoPrecio = moneda(precio);
@@ -115,9 +117,15 @@ function etiquetaPrecio(ctx: CanvasRenderingContext2D, x: number, y: number, pre
   ctx.strokeStyle = C.rojo;
   ctx.lineWidth = borde;
   ctx.beginPath(); ctx.roundRect(0, -alto / 2, ancho, alto, [tam * 0.18, tam * 0.45, tam * 0.45, tam * 0.18]); ctx.fill(); ctx.stroke();
-  // agujerito
-  ctx.fillStyle = "#fff";
-  ctx.beginPath(); ctx.arc(tam * 0.42, 0, tam * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = borde * 0.6; ctx.stroke();
+  if (conMono) { // cinta verde que cruza la etiqueta y un moño grande arriba, como un regalo
+    ctx.fillStyle = PINO;
+    ctx.fillRect(tam * 0.3, -alto / 2 + borde / 2, tam * 0.3, alto - borde);
+    mono(ctx, tam * 0.45, -alto / 2 - tam * 0.12, tam * 1.6);
+  }
+  else { // agujerito
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(tam * 0.42, 0, tam * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = borde * 0.6; ctx.stroke();
+  }
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   let base = -alto / 2 + arriba;
@@ -135,7 +143,7 @@ function etiquetaPrecio(ctx: CanvasRenderingContext2D, x: number, y: number, pre
   ctx.restore();
 }
 
-function tarjetaFoto(ctx: CanvasRenderingContext2D, foto: HTMLImageElement | null, x: number, y: number, lado: number) {
+export function tarjetaFoto(ctx: CanvasRenderingContext2D, foto: HTMLImageElement | null, x: number, y: number, lado: number) {
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = C.linea;
   ctx.lineWidth = 6;
@@ -148,7 +156,7 @@ function tarjetaFoto(ctx: CanvasRenderingContext2D, foto: HTMLImageElement | nul
   ctx.drawImage(foto, x + (lado - w) / 2, y + (lado - h) / 2, w, h);
 }
 
-function dibujarLogo(ctx: CanvasRenderingContext2D, logo: HTMLImageElement | null, cx: number, y: number, alto: number, alinear: "centro" | "izquierda" = "centro") {
+export function dibujarLogo(ctx: CanvasRenderingContext2D, logo: HTMLImageElement | null, cx: number, y: number, alto: number, alinear: "centro" | "izquierda" = "centro") {
   if (logo) {
     const ancho = (logo.naturalWidth / logo.naturalHeight) * alto;
     ctx.drawImage(logo, alinear === "centro" ? cx - ancho / 2 : cx, y, ancho, alto);
@@ -160,7 +168,7 @@ function dibujarLogo(ctx: CanvasRenderingContext2D, logo: HTMLImageElement | nul
   }
 }
 
-async function cargarLetras() {
+export async function cargarLetras() {
   await Promise.all([
     document.fonts.load(`80px ${DISPLAY}`),
     document.fonts.load(`600 40px ${LECTURA}`),
@@ -168,8 +176,85 @@ async function cargarLetras() {
   ]).catch(() => undefined);
 }
 
-function aJpg(canvas: HTMLCanvasElement, calidad: number): Promise<Blob> {
+export function aJpg(canvas: HTMLCanvasElement, calidad: number): Promise<Blob> {
   return new Promise((ok, mal) => canvas.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo generar la imagen"))), "image/jpeg", calidad));
+}
+
+const PINO = "#136b43";
+
+/** Lucecitas colgando de un cable, de lado a lado. */
+function luces(ctx: CanvasRenderingContext2D, W: number, y: number, paso: number) {
+  const colores = [C.rojo, C.patito, C.celeste, "#1f9a5c"];
+  ctx.save();
+  ctx.strokeStyle = C.azul;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += paso) {
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + paso / 2, y + paso * 0.45, x + paso, y);
+  }
+  ctx.stroke();
+  for (let x = paso / 2, i = 0; x < W; x += paso, i++) {
+    const by = y + paso * 0.24;
+    ctx.fillStyle = C.azul;
+    ctx.fillRect(x - 5, by - 2, 10, 10);
+    ctx.fillStyle = colores[i % colores.length]!;
+    ctx.beginPath(); ctx.ellipse(x, by + 22, 11, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgb(255 255 255 / 0.55)";
+    ctx.beginPath(); ctx.ellipse(x - 4, by + 15, 3, 5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Copitos de nieve y estrellitas de fondo (siempre en el mismo lugar). */
+function nieve(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  let semilla = 7;
+  const azar = () => ((semilla = (semilla * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < 70; i++) {
+    const x = azar() * W, y = azar() * H, r = 3 + azar() * 6;
+    ctx.fillStyle = i % 9 === 0 ? "rgb(255 229 0 / 0.8)" : "rgb(255 255 255 / 0.95)";
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** Gorrito de Papá Noel; (x, y) = esquina de arriba a la izquierda. */
+function gorro(ctx: CanvasRenderingContext2D, x: number, y: number, ancho: number, giro = -0.42) {
+  const k = ancho / 64;
+  ctx.save();
+  ctx.translate(x + ancho / 2, y + ancho * 0.44);
+  ctx.rotate(giro);
+  ctx.translate(-ancho / 2, -ancho * 0.44);
+  ctx.scale(k, k);
+  ctx.fillStyle = C.rojo;
+  ctx.fill(new Path2D("M8 40C14 22 26 8 44 6c8-1 13 4 14 11-6-4-11-3-14 2 4 6 5 13 4 21Z"));
+  ctx.fillStyle = C.rojoTexto;
+  ctx.fill(new Path2D("M44 6c8-1 13 4 14 11-6-4-11-3-14 2"));
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = C.linea;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(2, 36, 54, 14, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(58, 19, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/** Moño de regalo verde con nudo rojo; (cx, cy) = el nudo. */
+function mono(ctx: CanvasRenderingContext2D, cx: number, cy: number, ancho: number) {
+  const k = ancho / 48;
+  ctx.save();
+  ctx.translate(cx - 24 * k, cy - 18 * k);
+  ctx.scale(k, k);
+  ctx.fillStyle = PINO;
+  ctx.fill(new Path2D("M22 19 13 36l5-1.6L21 38l3-18Zm4 0 9 17-5-1.6L27 38l-3-18Z"));
+  ctx.fillStyle = "#1f9a5c";
+  ctx.strokeStyle = PINO;
+  ctx.lineWidth = 1.6;
+  const lazos = new Path2D("M24 18C14 1 1 3 2 11.5S16 22 24 18Zm0 0C34 1 47 3 46 11.5S32 22 24 18Z");
+  ctx.fill(lazos); ctx.stroke(lazos);
+  ctx.lineWidth = 2; ctx.lineCap = "round";
+  ctx.stroke(new Path2D("M23 17c-6-7-13-9-16-6m18 6c6-7 13-9 16-6"));
+  ctx.fillStyle = C.rojo; ctx.strokeStyle = C.rojoTexto; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.roundRect(19, 13, 10, 10, 4); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -229,13 +314,18 @@ export async function generarImagen(d: DatosImagen, formato: Formato): Promise<B
   ctx.fillStyle = C.celesteClaro;
   ctx.fillRect(0, 0, W, H);
   const conPrecio = d.precio !== null;
+  const nav = !!d.navidad;
+  if (nav) nieve(ctx, W, H);
+  const anchoLogo = (alto: number) => (logo ? (logo.naturalWidth / logo.naturalHeight) * alto : alto * 2);
 
   if (formato === "historia") {
-    dibujarLogo(ctx, logo, W / 2, 80, 190);
+    if (nav) luces(ctx, W, 0, 120);
+    dibujarLogo(ctx, logo, W / 2, nav ? 100 : 80, 190);
+    if (nav) gorro(ctx, W / 2 - anchoLogo(190) / 2 - 34, 62, 120);
     const lado = 900, fx = (W - lado) / 2, fy = 330;
     tarjetaFoto(ctx, foto, fx, fy, lado);
     if (d.nuevo) estrella(ctx, fx + lado - 40, fy + 40, 120);
-    if (conPrecio) etiquetaPrecio(ctx, fx - 10, fy + lado - 20, d.precio!, d.oferta ? d.precioAnterior : null, 104);
+    if (conPrecio) etiquetaPrecio(ctx, fx - 10, fy + lado - 20, d.precio!, d.oferta ? d.precioAnterior : null, 104, nav);
     let y = fy + lado + (conPrecio ? (d.oferta && d.precioAnterior ? 170 : 140) : 90);
     ctx.textAlign = "center";
     if (d.marca) {
@@ -250,23 +340,26 @@ export async function generarImagen(d: DatosImagen, formato: Formato): Promise<B
     ctx.font = `600 62px ${LECTURA}`;
     const entran = Math.max(1, Math.min(3, Math.floor((H - fh - 40 - y + 62) / 80)));
     for (const l of lineas(ctx, d.nombre, W - 160, entran)) { ctx.fillText(l, W / 2, y); y += 80; }
-    ctx.fillStyle = C.patito;
+    ctx.fillStyle = nav ? PINO : C.patito;
     ctx.fillRect(0, H - fh, W, fh);
-    ctx.fillStyle = C.azul;
+    ctx.fillStyle = nav ? "#fff" : C.azul;
     ctx.font = `68px ${DISPLAY}`;
-    ctx.fillText("Consultanos por WhatsApp", W / 2, H - fh + 100);
+    ctx.fillText(nav ? "¡Regalalo esta Navidad!" : "Consultanos por WhatsApp", W / 2, H - fh + 100);
     if (d.link) {
+      ctx.fillStyle = nav ? C.patito : C.azul;
       ctx.font = `600 ${ajustar(ctx, d.link, W - 120, 44, LECTURA, "600")}px ${LECTURA}`;
       ctx.fillText(d.link, W / 2, H - fh + 172);
       ctx.font = `400 34px ${LECTURA}`;
-      ctx.fillStyle = C.gris;
+      ctx.fillStyle = nav ? "rgb(255 255 255 / 0.85)" : C.gris;
       ctx.fillText(negocio.direccion.split(",")[0]!, W / 2, H - fh + 232);
     } else {
       ctx.font = `400 40px ${LECTURA}`;
       ctx.fillText(`${d.sitio} · ${negocio.direccion.split(",")[0]}`, W / 2, H - fh + 190);
     }
   } else {
-    dibujarLogo(ctx, logo, 60, 50, 120, "izquierda");
+    if (nav) luces(ctx, W, 0, 108);
+    dibujarLogo(ctx, logo, 60, nav ? 72 : 50, 120, "izquierda");
+    if (nav) gorro(ctx, 36, 48, 84);
     const lado = 600, fx = 60, fy = 220;
     tarjetaFoto(ctx, foto, fx, fy, lado);
     if (d.nuevo) estrella(ctx, fx + 40, fy + 40, 88);
@@ -282,14 +375,15 @@ export async function generarImagen(d: DatosImagen, formato: Formato): Promise<B
     ctx.fillStyle = C.azul;
     ctx.font = `600 42px ${LECTURA}`;
     for (const l of lineas(ctx, d.nombre, ancho, 6)) { ctx.fillText(l, cx, y); y += 54; }
-    if (conPrecio) etiquetaPrecio(ctx, cx, Math.max(y + 70, fy + 420), d.precio!, d.oferta ? d.precioAnterior : null, 70);
+    if (conPrecio) etiquetaPrecio(ctx, cx, Math.max(y + 70, fy + 420), d.precio!, d.oferta ? d.precioAnterior : null, 70, nav);
     const fh = 150;
-    ctx.fillStyle = C.patito;
+    ctx.fillStyle = nav ? PINO : C.patito;
     ctx.fillRect(0, H - fh, W, fh);
-    ctx.fillStyle = C.azul;
+    ctx.fillStyle = nav ? "#fff" : C.azul;
     ctx.textAlign = "center";
     ctx.font = `52px ${DISPLAY}`;
-    ctx.fillText("Consultanos por WhatsApp", W / 2, H - fh + 72);
+    ctx.fillText(nav ? "¡Regalalo esta Navidad!" : "Consultanos por WhatsApp", W / 2, H - fh + 72);
+    if (nav) ctx.fillStyle = C.patito;
     ctx.font = `${d.link ? 600 : 400} ${ajustar(ctx, d.link ?? d.sitio, W - 100, 32, LECTURA, d.link ? "600" : "400")}px ${LECTURA}`;
     ctx.fillText(d.link ?? d.sitio, W / 2, H - fh + 120);
   }
