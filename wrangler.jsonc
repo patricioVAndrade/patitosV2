@@ -7,6 +7,8 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  // Workers AI: lee las fotos de las facturas (src/app/panel/factura/leer). Cupo gratis diario.
+  "ai": { "binding": "AI" },
   // Un solo Worker atiende los tres dominios; next.config.ts decide qué se ve en cada uno.
   "routes": [
     { "pattern": "www.patitosbebe.com.ar", "custom_domain": true },

@@ -27,6 +27,7 @@ const pdf = pdfFactura(numero, [
   { cant: 1, codtex: "ZZP", codnum: n, nombre: `PONCHO DE PRUEBA ${n} 60X120CM`, precio: 7900.5, adic: "AZUL" },
 ]);
 const archivo = { name: "pedido.pdf", mimeType: "application/pdf", buffer: pdf };
+const FOTO = (process.env.E2E_FOTOS ?? "e2e/fotos/juguete1.jpg").split(",")[0]!;
 
 test.describe.configure({ mode: "serial" }); // la segunda prueba usa lo que cargó la primera
 
@@ -39,7 +40,7 @@ test.describe("Panel: cargar desde factura", () => {
     await page.getByTestId("archivo-factura").setInputFiles(archivo);
 
     const control = page.getByTestId("factura-control");
-    await expect(control).toContainText(`Coronel · pedido ${numero} · 4 renglones`);
+    await expect(control).toContainText(`Coronel · n.º ${numero} · 4 renglones`);
     await expect(control).toContainText("Se leyó completa");
 
     // el que ya estaba se reconoce por Codtex+Codnum
@@ -89,4 +90,51 @@ test.describe("Panel: cargar desde factura", () => {
     await page.getByTestId("archivo-factura").setInputFiles({ ...archivo, buffer: otro });
     await expect(page.getByText("Todavía no sé leer facturas con este formato")).toBeVisible();
   });
+
+  test("foto: la IA lee los renglones, se elige el proveedor, se controla y guarda los códigos de barras", async ({ page }) => {
+    // La IA corre en Cloudflare: acá se simula su respuesta (con datos inventados)
+    const barras = `779${n}0001`.slice(0, 13);
+    await page.route("**/panel/factura/leer", (r) => r.fulfill({
+      json: {
+        hojas: [{
+          proveedor: "Distribuidora Inventada", numero: `0002-${n}`,
+          renglones: [
+            { codigo: "SBG 266465", descripcion: "** ALFOMBRA PIANO MUSICAL 45X30CM", cantidad: 1, precio_unitario: 12100, total: 12100, codigo_barras: barras },
+            { codigo: `FOT${n}`, descripcion: `TAMBOR DE FOTO ${n}`, cantidad: 2, precio_unitario: 22356, total: 44712, codigo_barras: null },
+            // mal leído: 2 × 9000 no da 20000
+            { codigo: `FOU${n}`, descripcion: `VINCHA DE FOTO ${n}`, cantidad: 2, precio_unitario: 9000, total: 20000, codigo_barras: null },
+          ],
+          total_factura: 76812,
+        }],
+      },
+    }));
+    await entrarComoAdmin(page);
+    await page.goto(enPanel("/panel/factura"));
+    await page.getByTestId("fotos-factura").setInputFiles(FOTO);
+
+    // no conocemos «Distribuidora Inventada»: hay que elegir
+    const paso = page.getByTestId("factura-proveedor");
+    await expect(paso).toContainText("Se leyeron 3 renglones");
+    await expect(paso).toContainText("Distribuidora Inventada");
+    await paso.getByLabel("Proveedor").selectOption("Coronel");
+    await paso.getByRole("button", { name: "Seguir" }).click();
+
+    const control = page.getByTestId("factura-control");
+    await expect(control).toContainText(`Coronel · n.º 0002-${n} · 3 renglones`);
+    await expect(control).toContainText(`VINCHA DE FOTO ${n}): 2 × $9.000 no da el total de $20.000`);
+    await expect(page.getByTestId("factura-existentes")).toContainText("ALFOMBRA PIANO MUSICAL");
+    await expect(page.getByTestId("factura-nuevos").locator("> li")).toHaveCount(2);
+
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: /^Cargar: 2 nuevos/ }).click();
+    await expect(page.getByTestId("factura-lista")).toContainText("Se guardó 1 código de barras");
+
+    // ahora Consultar precio reconoce la alfombra por su código de barras
+    await page.goto(enPanel("/panel/consultar"));
+    await page.getByRole("radio", { name: "Sin cámara" }).click();
+    await page.getByLabel("Código").fill(barras);
+    await page.getByRole("button", { name: "Ver" }).click();
+    await expect(page.getByTestId("ficha-precio")).toContainText("ALFOMBRA PIANO MUSICAL");
+  });
 });
+

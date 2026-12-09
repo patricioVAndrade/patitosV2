@@ -1,0 +1,96 @@
+import { describe, expect, test } from "vitest";
+import { facturaDeFotos, jsonDeRespuesta, numeroIA, type HojaLeida } from "@/lib/facturas/foto";
+
+// Respuestas de la IA inventadas, con las dos formas de factura que llegan en foto:
+// la de Coronel (código en dos partes y código de barras) y una con descuento y "P.U. Final".
+
+describe("numeroIA", () => {
+  test("acepta números y textos en formato argentino", () => {
+    expect(numeroIA(24840)).toBe(24840);
+    expect(numeroIA("24.840,000")).toBe(24840);
+    expect(numeroIA("$ 2.234,11")).toBe(2234.11);
+    expect(numeroIA("24.840")).toBe(24840);
+    expect(numeroIA("12.5")).toBe(12.5);
+    expect(numeroIA(null)).toBeNull();
+    expect(numeroIA("—")).toBeNull();
+  });
+});
+
+describe("jsonDeRespuesta", () => {
+  test("saca el JSON aunque venga con texto o cercos alrededor", () => {
+    expect(jsonDeRespuesta('Acá está:\n```json\n{"renglones": []}\n```').renglones).toEqual([]);
+    expect(() => jsonDeRespuesta("No pude leer la imagen")).toThrow();
+  });
+});
+
+describe("facturaDeFotos", () => {
+  const coronel: HojaLeida = {
+    proveedor: "Coronel Mayorista", numero: null,
+    renglones: [
+      { codigo: "AHC 141340", descripcion: "Carpa infantil de prueba 112x112cm", cantidad: 2, precio_unitario: 16398, total: 32796, codigo_barras: "6958868883409" },
+      { codigo: "COR272446", descripcion: "Tateti de madera de prueba", cantidad: 6, precio_unitario: 1627.99, total: 9768, codigo_barras: "7790774424104" },
+      { codigo: "CON253546", descripcion: "Cinta para regalo de prueba", adicional: "Fucsia", cantidad: 2, precio_unitario: 3448, total: 6896, codigo_barras: null },
+    ],
+    total_factura: 49460,
+  };
+
+  test("factura de Coronel: códigos juntos, controles que cierran y códigos de barras", () => {
+    const f = facturaDeFotos([coronel]);
+    expect(f.renglones.map((r) => r.codigo)).toEqual(["AHC141340", "COR272446", "CON253546"]);
+    expect(f.renglones[0]!.descripcion).toBe("CARPA INFANTIL DE PRUEBA 112X112CM");
+    expect(f.renglones[2]!.adicional).toBe("FUCSIA");
+    expect(f.avisos).toEqual([]);
+    expect(f.control).toEqual({ renglonesDeclarados: 3, totalDeclarado: 49460, totalLeido: 49460 });
+    expect(f.barras).toEqual({ AHC141340: "6958868883409", COR272446: "7790774424104" });
+    expect(f.proveedor).toBe("Coronel Mayorista");
+  });
+
+  test("dos hojas: junta los renglones y toma el total de la última", () => {
+    const hoja1: HojaLeida = { numero: "0002-00060529", renglones: [{ codigo: "53758", descripcion: "** TIRO AL BLANCO", cantidad: 2, precio_unitario: 8814.97, total: 17629.94 }] };
+    const hoja2: HojaLeida = { renglones: [{ codigo: "53875", descripcion: "JUEGO DE BAÑO", cantidad: "3,000", precio_unitario: "$9.687,600", total: "$29.062,800" }], total_factura: "$46.692,740" };
+    const f = facturaDeFotos([hoja1, hoja2]);
+    expect(f.renglones.map((r) => [r.linea, r.codigo, r.cantidad, r.costo])).toEqual([[1, "53758", 2, 8814.97], [2, "53875", 3, 9687.6]]);
+    expect(f.renglones[0]!.descripcion).toBe("TIRO AL BLANCO"); // sin los asteriscos
+    expect(f.numero).toBe("0002-00060529");
+    expect(f.avisos).toEqual([]);
+    expect(f.control.renglonesDeclarados).toBe(2);
+  });
+
+  test("cantidad leída como miles (2,000 → 2000): se corrige con el precio y el total, y avisa", () => {
+    const f = facturaDeFotos([{ renglones: [{ codigo: "54313", descripcion: "TAMBOR", cantidad: 2000, precio_unitario: 22356, total: 44712 }], total_factura: 44712 }]);
+    expect(f.renglones[0]!.cantidad).toBe(2);
+    expect(f.avisos[0]).toMatch(/la cantidad se leyó 2000; con el precio y el total da 2/);
+  });
+
+  test("precio de otro renglón (foto torcida): no cierra, avisa y no cierra el total", () => {
+    const f = facturaDeFotos([{
+      renglones: [
+        { codigo: "1", descripcion: "UNO", cantidad: 1, precio_unitario: 1000, total: 1000 },
+        { codigo: "2", descripcion: "DOS", cantidad: 3, precio_unitario: 1000, total: 4500 },
+      ],
+      total_factura: 5500,
+    }]);
+    expect(f.avisos).toEqual(["Renglón 2 (DOS): 3 × $1.000 no da el total de $4.500. Revisalo con la factura."]);
+    expect(f.control.renglonesDeclarados).toBe(2); // el total sí cierra: el error está en ese renglón
+  });
+
+  test("falta un renglón: la suma no da el total del pie", () => {
+    const f = facturaDeFotos([{ renglones: [{ codigo: "1", descripcion: "UNO", cantidad: 1, precio_unitario: 1000, total: 1000 }], total_factura: 3000 }]);
+    expect(f.avisos.at(-1)).toMatch(/La suma de los renglones da \$1\.000 y la factura dice \$3\.000/);
+    expect(f.control.renglonesDeclarados).toBeNull();
+  });
+
+  test("renglones sin código o sin números no se cargan, y se avisa", () => {
+    const f = facturaDeFotos([{ renglones: [
+      { codigo: null, descripcion: "SIN CODIGO", cantidad: 1, precio_unitario: 10, total: 10 },
+      { codigo: "X1", descripcion: "SIN NUMEROS", cantidad: null, precio_unitario: null, total: null },
+      { codigo: "X2", descripcion: "SOLO TOTAL Y CANTIDAD", cantidad: 4, precio_unitario: null, total: 100 },
+    ] }]);
+    expect(f.renglones.map((r) => [r.codigo, r.costo])).toEqual([["X2", 25]]);
+    expect(f.avisos).toHaveLength(3); // sin código, sin números, sin total al pie
+  });
+
+  test("sin renglones: explica qué hacer", () => {
+    expect(facturaDeFotos([{ renglones: [] }]).avisos[0]).toMatch(/Probá con otra foto/);
+  });
+});

@@ -186,6 +186,7 @@ export type Database = {
     };
     Functions: {
       guardar_producto: { Args: { datos: Json }; Returns: { id: string; sku: string; fotos_quitadas: string[] } };
+      es_staff: { Args: Record<string, never>; Returns: boolean };
       buscar_codigo: { Args: { p_codigo: string }; Returns: ResultadoCodigo };
       buscar_en_listas: { Args: { p_texto: string; p_limite?: number }; Returns: ItemLista[] };
       cambiar_productos: { Args: { p_ids: string[]; p_cambios: Json }; Returns: number };
@@ -272,7 +273,7 @@ export type AnalisisFactura = {
   ya_cargada: { fecha: string; usuario: string | null; creados: number } | null;
   items: ItemFactura[];
 };
-export type ResultadoCargaFactura = { creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number };
+export type ResultadoCargaFactura = { creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number };
 
 export type ResumenCartitas = {
   total: number;

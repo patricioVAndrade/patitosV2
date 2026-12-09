@@ -130,6 +130,19 @@ select pg_temp.falla($$select cargar_factura(jsonb_build_object('proveedor_id', 
 select pg_temp.falla($$select cargar_factura(jsonb_build_object('proveedor_id', (select id from proveedores where nombre = 'Coronel'),
   'vincular', jsonb_build_array(jsonb_build_object('producto_id', pg_temp.id('sincod'), 'codigo', 'FAC900001'))))$$, '23505', 'código repetido al vincular');
 
+-- --------------------------------------------------- códigos de barras (facturas desde fotos)
+select pg_temp.ok((cargar_factura(jsonb_build_object('proveedor_id', (select id from proveedores where nombre = 'Coronel'), 'numero', 'F-3',
+  'crear', jsonb_build_array(jsonb_build_object('codigo', 'FAC900010', 'nombre', 'TRICICLO CON BARRAS', 'categoria_id', 1, 'barras', '7790000770010')),
+  'barras', jsonb_build_array(
+    jsonb_build_object('producto_id', pg_temp.id('existe'), 'codigo', '7790000770027'),
+    jsonb_build_object('producto_id', pg_temp.id('sincod'), 'codigo', '7790000770010'))  -- ya es del triciclo: no lo pisa
+)) ->> 'barras')::integer = 2, 'guarda 2 códigos de barras y saltea el que ya es de otro');
+select pg_temp.ok((select p.nombre from codigos k join productos p on p.id = k.producto_id where k.codigo = '7790000770010' and k.tipo = 'barras') = 'TRICICLO CON BARRAS', 'el nuevo queda con su código de barras');
+select pg_temp.ok((select producto_id from codigos where codigo = '7790000770027' and tipo = 'barras') = pg_temp.id('existe'), 'el que ya teníamos suma el código de barras');
+select pg_temp.ok((cargar_factura(jsonb_build_object('proveedor_id', (select id from proveedores where nombre = 'Coronel'),
+  'crear', jsonb_build_array(jsonb_build_object('codigo', 'FAC900011', 'nombre', 'OTRO CON EL MISMO', 'categoria_id', 1, 'barras', '7790000770027'))
+)) ->> 'barras')::integer = 0, 'un nuevo con un código de barras ajeno se crea igual, sin ese código');
+
 -- --------------------------------------------------- permisos
 reset role;
 select pg_temp.como('00000000-0000-0000-0000-00000000f002');

@@ -5,15 +5,40 @@ import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
-import { fechaHora, moneda, urlFoto } from "@/lib/formato";
+import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
 import { agruparPorCodigo, FacturaIlegible, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
+import { facturaDeFotos, type HojaLeida } from "@/lib/facturas/foto";
+import { IconoCamara } from "@/componentes/ui/Iconos";
 import type { AnalisisFactura, FichaCorta, ItemFacturaExiste, ItemFacturaNuevo, ResultadoCargaFactura } from "@/lib/supabase/database.types";
 
 /** "crear" | "saltar" | id del artículo existente al que se le suma el código */
 type Decision = "crear" | "saltar" | { vincular: string };
 type FilaNueva = { art: ArticuloFactura; item: ItemFacturaNuevo; decision: Decision; nombre: string; categoria_id: number; marca_id: number | null; precio: string };
 type FilaExiste = { art: ArticuloFactura; item: ItemFacturaExiste; actualizar: boolean };
-type Lectura = { archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[] };
+type Lectura = { archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[]; barras: Record<string, string> };
+/** Factura leída de fotos, esperando que se elija el proveedor. */
+type DeFotos = { factura: Factura; barras: Record<string, string>; archivo: string; proveedor: string; otro: string };
+
+/** Achica la foto para mandarla a leer: suficiente para la letra chica, liviana para el celular. */
+async function reducirParaLeer(archivo: File): Promise<Blob> {
+  const img = await createImageBitmap(archivo, { imageOrientation: "from-image" });
+  const escala = Math.min(1, 2200 / Math.max(img.width, img.height));
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.round(img.width * escala);
+  lienzo.height = Math.round(img.height * escala);
+  lienzo.getContext("2d")!.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+  img.close();
+  return await new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo preparar la foto"))), "image/jpeg", 0.88));
+}
+
+/** El proveedor que leyó la IA, si se parece a uno que ya tenemos. */
+function proveedorParecido(leido: string, lista: { nombre: string }[]): string {
+  const l = normalizar(leido);
+  if (!l) return "";
+  return lista.find((p) => normalizar(p.nombre) === l)?.nombre
+    ?? lista.find((p) => l.includes(normalizar(p.nombre)) || normalizar(p.nombre).includes(l))?.nombre
+    ?? "";
+}
 
 const numero = (t: string) => (t.trim() === "" ? null : Number(t.replace(/\./g, "").replace(",", ".")));
 const cambioCosto = (f: FilaExiste) => f.item.producto.costo === null || Math.abs(Number(f.item.producto.costo) - f.art.costo) >= 1;
@@ -27,49 +52,90 @@ export default function PaginaFactura() {
   const [tambienPrecio, setTambienPrecio] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState<ResultadoCargaFactura | null>(null);
+  const [deFotos, setDeFotos] = useState<DeFotos | null>(null);
 
   const { datos: listas } = useCargar(async () => {
-    const [c, m] = await Promise.all([
+    const [c, m, p] = await Promise.all([
       supabase.from("categorias").select("id,nombre").eq("activa", true).order("orden"),
       supabase.from("marcas").select("id,nombre").eq("activa", true).order("nombre"),
+      supabase.from("proveedores").select("id,nombre").eq("activo", true).order("nombre"),
     ]);
-    return { categorias: c.data ?? [], marcas: m.data ?? [] };
+    return { categorias: c.data ?? [], marcas: m.data ?? [], proveedores: p.data ?? [] };
   });
 
   async function leer(archivo: File) {
-    setError(null); setLectura(null); setHecho(null); setLeyendo(true);
+    setError(null); setLectura(null); setHecho(null); setDeFotos(null); setLeyendo(true);
     try {
-      const factura = leerFactura(await textoDePdf(archivo));
-      const articulos = agruparPorCodigo(factura.renglones);
-      const { data, error } = await supabase.rpc("analizar_factura", {
-        p_proveedor: factura.proveedor, p_numero: factura.numero,
-        p_articulos: articulos.map((a) => ({ codigo: a.codigo, descripcion: a.descripcion, costo: a.costo })),
-      });
-      if (error) throw error;
-      const porCodigo = new Map(data.items.map((i) => [i.codigo, i]));
-      const nuevas: FilaNueva[] = [];
-      const existentes: FilaExiste[] = [];
-      for (const art of articulos) {
-        const item = porCodigo.get(art.codigo);
-        if (!item) continue;
-        if (item.estado === "existe") {
-          const f: FilaExiste = { art, item, actualizar: false };
-          f.actualizar = cambioCosto(f);
-          existentes.push(f);
-        } else {
-          nuevas.push({
-            art, item, decision: item.estado === "nuevo" ? "crear" : "saltar",
-            nombre: art.descripcion, categoria_id: item.categoria_id, marca_id: item.marca_id,
-            precio: item.precio_sugerido === null ? "" : String(item.precio_sugerido),
-          });
-        }
-      }
-      setLectura({ archivo: archivo.name, factura, analisis: data, nuevas, existentes });
+      await analizar(leerFactura(await textoDePdf(archivo)), archivo.name, {});
     } catch (e) {
       setError(e instanceof FacturaIlegible ? e.message : `No pude leer la factura: ${mensajeError(e)}`);
     } finally {
       setLeyendo(false);
     }
+  }
+
+  /** Fotos: las lee la IA en el servidor; después se elige el proveedor y sigue igual que el PDF. */
+  async function leerFotos(archivos: File[]) {
+    setError(null); setLectura(null); setHecho(null); setDeFotos(null); setLeyendo(true);
+    try {
+      if (archivos.length > 4) throw new FacturaIlegible("Hasta 4 fotos por factura (una por hoja).");
+      const datos = new FormData();
+      for (const a of archivos) datos.append("fotos", await reducirParaLeer(a), a.name.replace(/\.\w+$/, "") + ".jpg");
+      const r = await fetch("/panel/factura/leer", { method: "POST", body: datos });
+      const json = (await r.json().catch(() => ({}))) as { hojas?: HojaLeida[]; error?: string };
+      if (!r.ok || !json.hojas) throw new FacturaIlegible(json.error ?? "No se pudo leer la foto. Probá de nuevo.");
+      const { barras, ...factura } = facturaDeFotos(json.hojas);
+      if (!factura.renglones.length) throw new FacturaIlegible(factura.avisos[0] ?? "No se pudo leer ningún renglón.");
+      const archivo = archivos.length === 1 ? archivos[0]!.name : `${archivos.length} fotos`;
+      setDeFotos({ factura, barras, archivo, proveedor: proveedorParecido(factura.proveedor, listas?.proveedores ?? []), otro: "" });
+    } catch (e) {
+      setError(e instanceof FacturaIlegible ? e.message : `No pude leer la factura: ${mensajeError(e)}`);
+    } finally {
+      setLeyendo(false);
+    }
+  }
+
+  async function seguirConProveedor() {
+    if (!deFotos) return;
+    const nombre = (deFotos.proveedor === "otro" ? deFotos.otro : deFotos.proveedor).trim();
+    if (nombre.length < 2) return avisar("Elegí de qué proveedor es la factura", "error");
+    setLeyendo(true);
+    try {
+      await analizar({ ...deFotos.factura, proveedor: nombre }, deFotos.archivo, deFotos.barras);
+      setDeFotos(null);
+    } catch (e) {
+      setError(`No pude revisar la factura: ${mensajeError(e)}`);
+    } finally {
+      setLeyendo(false);
+    }
+  }
+
+  async function analizar(factura: Factura, archivo: string, barras: Record<string, string>) {
+    const articulos = agruparPorCodigo(factura.renglones);
+    const { data, error } = await supabase.rpc("analizar_factura", {
+      p_proveedor: factura.proveedor, p_numero: factura.numero,
+      p_articulos: articulos.map((a) => ({ codigo: a.codigo, descripcion: a.descripcion, costo: a.costo })),
+    });
+    if (error) throw error;
+    const porCodigo = new Map(data.items.map((i) => [i.codigo, i]));
+    const nuevas: FilaNueva[] = [];
+    const existentes: FilaExiste[] = [];
+    for (const art of articulos) {
+      const item = porCodigo.get(art.codigo);
+      if (!item) continue;
+      if (item.estado === "existe") {
+        const f: FilaExiste = { art, item, actualizar: false };
+        f.actualizar = cambioCosto(f);
+        existentes.push(f);
+      } else {
+        nuevas.push({
+          art, item, decision: item.estado === "nuevo" ? "crear" : "saltar",
+          nombre: art.descripcion, categoria_id: item.categoria_id, marca_id: item.marca_id,
+          precio: item.precio_sugerido === null ? "" : String(item.precio_sugerido),
+        });
+      }
+    }
+    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras });
   }
 
   function cambiarNueva(codigo: string, cambio: Partial<FilaNueva>) {
@@ -104,8 +170,13 @@ export default function PaginaFactura() {
         renglones: lectura.factura.renglones.length, total: lectura.factura.control.totalLeido,
         crear: crear.map((f) => ({
           codigo: f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id,
-          costo: f.art.costo, precio: numero(f.precio),
+          costo: f.art.costo, precio: numero(f.precio), barras: lectura.barras[f.art.codigo] ?? null,
         })),
+        // los códigos de barras que traía la factura, para los que ya estaban cargados
+        barras: [
+          ...lectura.existentes.map((f) => ({ producto_id: f.item.producto.id, codigo: lectura.barras[f.art.codigo] })),
+          ...vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: lectura.barras[f.art.codigo] })),
+        ].filter((b) => b.codigo),
         vincular: vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: f.art.codigo, costo: f.art.costo })),
         costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: f.art.costo, precio: tambienPrecio ? f.item.precio_sugerido : null })),
       },
@@ -128,19 +199,55 @@ export default function PaginaFactura() {
       <div>
         <h1 className="text-xl font-semibold">Cargar desde factura</h1>
         <p className="text-sm text-suave">
-          Subí el detalle de pedido en PDF (por ahora, el de Coronel). Se lee en este dispositivo: el archivo no se guarda.
+          Subí el detalle de pedido en PDF (el de Coronel) o sacale una foto a cualquier factura. La foto la lee una IA y no se guarda.
           Los artículos que ya tenemos se reconocen por su código; los nuevos se crean <strong>ocultos y sin foto</strong>, para que les agregues la foto y los publiques.
         </p>
       </div>
 
-      <label className={`tarjeta flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center hover:border-coral ${leyendo ? "pointer-events-none opacity-60" : ""}`}>
-        <span className="font-medium">{leyendo ? "Leyendo la factura…" : lectura ? "Elegir otra factura" : "Elegir el PDF de la factura"}</span>
-        {lectura && <span className="text-xs text-suave">{lectura.archivo}</span>}
-        <input type="file" accept="application/pdf,.pdf" className="sr-only" data-testid="archivo-factura" disabled={leyendo}
-          onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) leer(a); }} />
-      </label>
+      {leyendo ? (
+        <p className="tarjeta animate-pulse p-5 text-center font-medium" role="status">Leyendo la factura… (con fotos tarda hasta un minuto)</p>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="tarjeta flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center hover:border-coral">
+            <IconoCamara className="size-7 text-coral" />
+            <span className="font-medium">Sacar foto o elegir fotos</span>
+            <span className="text-xs text-suave">Una foto por hoja, hasta 4. Derecha y con buena luz.</span>
+            <input type="file" accept="image/*" multiple className="sr-only" data-testid="fotos-factura"
+              onChange={(e) => { const a = Array.from(e.target.files ?? []); e.target.value = ""; if (a.length) leerFotos(a); }} />
+          </label>
+          <label className="tarjeta flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center hover:border-coral">
+            <span className="font-medium">{lectura ? "Elegir otro PDF" : "Elegir el PDF de la factura"}</span>
+            <span className="text-xs text-suave">El detalle de pedido de Coronel</span>
+            <input type="file" accept="application/pdf,.pdf" className="sr-only" data-testid="archivo-factura"
+              onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) leer(a); }} />
+          </label>
+        </div>
+      )}
+      {lectura && <p className="text-center text-xs text-suave">Revisando: {lectura.archivo}</p>}
 
       {error && <p role="alert" className="tarjeta border-red-300 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+
+      {deFotos && listas && !leyendo && (
+        <section className="tarjeta space-y-3 p-4" data-testid="factura-proveedor">
+          <div>
+            <h2 className="font-semibold">¿De qué proveedor es?</h2>
+            <p className="text-sm text-suave">
+              Se leyeron {deFotos.factura.renglones.length} renglones{deFotos.factura.numero ? ` de la factura ${deFotos.factura.numero}` : ""}
+              {deFotos.factura.proveedor ? <>. En la foto dice «{deFotos.factura.proveedor}».</> : ". En la foto no se ve el nombre del proveedor."}
+            </p>
+          </div>
+          <select className="campo" aria-label="Proveedor" value={deFotos.proveedor} onChange={(e) => setDeFotos({ ...deFotos, proveedor: e.target.value })}>
+            <option value="">Elegí el proveedor…</option>
+            {listas.proveedores.map((p) => <option key={p.id} value={p.nombre}>{p.nombre}</option>)}
+            <option value="otro">Otro (escribirlo)</option>
+          </select>
+          {deFotos.proveedor === "otro" && (
+            <input className="campo" aria-label="Nombre del proveedor" placeholder="Nombre del proveedor" value={deFotos.otro}
+              onChange={(e) => setDeFotos({ ...deFotos, otro: e.target.value })} />
+          )}
+          <button className="btn-primario w-full" onClick={seguirConProveedor}>Seguir</button>
+        </section>
+      )}
 
       {lectura && listas && (
         <>
@@ -270,7 +377,7 @@ function Control({ lectura }: { lectura: Lectura }) {
     <section className="space-y-2" data-testid="factura-control">
       <div className={`tarjeta p-3 text-sm ${completa ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
         <p className="font-medium">
-          {factura.proveedor}{factura.numero ? ` · pedido ${factura.numero}` : ""} · {factura.renglones.length} renglones · {moneda(totalDeclarado ?? totalLeido)}
+          {factura.proveedor}{factura.numero ? ` · n.º ${factura.numero}` : ""} · {factura.renglones.length} renglones · {moneda(totalDeclarado ?? totalLeido)}
         </p>
         {completa ? (
           <p>✔ Se leyó completa: coinciden la cantidad de renglones y el total.</p>
@@ -363,7 +470,8 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
       <p className="tarjeta p-4 text-sm">
         {hecho.creados.length > 0 && <>Se crearon <strong>{hecho.creados.length} artículos nuevos</strong>, ocultos hasta que les pongas foto y los publiques. </>}
         {hecho.vinculados > 0 && <>{hecho.vinculados} ya cargados ahora tienen el código del proveedor. </>}
-        {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}.</>}
+        {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}. </>}
+        {!!hecho.barras && <>{hecho.barras === 1 ? "Se guardó 1 código de barras" : `Se guardaron ${hecho.barras} códigos de barras`}: Consultar precio y Cobrar ya los reconocen.</>}
       </p>
       {hecho.creados.length > 0 && (
         <section className="space-y-2">
