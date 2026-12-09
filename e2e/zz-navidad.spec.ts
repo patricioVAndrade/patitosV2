@@ -35,7 +35,7 @@ test.describe("Navidad", () => {
     await temporada(page, "Siempre", "24 y 31 abrimos de 9 a 13 h");
     await page.goto("/");
     await expect(page.getByTestId("aviso-web")).toContainText("24 y 31 abrimos de 9 a 13 h");
-    await expect(page.getByRole("heading", { level: 1, name: "¡Ya llegó la Navidad!" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "¡Está llegando Papá Noel!" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Lo nuevo para Navidad" })).toBeVisible();
     await page.getByRole("link", { name: "Escribir mi cartita" }).click();
     await expect(page).toHaveURL(/\/cartita$/);
@@ -76,7 +76,7 @@ test.describe("Navidad", () => {
     await temporada(page, "Apagada", "");
     await page.goto("/");
     await expect(page.getByTestId("aviso-web")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "¡Ya llegó la Navidad!" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "¡Está llegando Papá Noel!" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Recién llegados" })).toBeVisible();
     await temporada(page, "Por fechas");
   });
