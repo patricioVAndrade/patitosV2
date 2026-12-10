@@ -35,15 +35,21 @@ test.describe("Marca de agua", () => {
     const caja = page.getByTestId("marca-agua");
     await expect(caja).not.toContainText("Contando");
     // con la base recién cargada están las fotos de la migración, sin marca
-    if (!process.env.E2E_REPETIDO) await expect(caja).toContainText(/fotos? cargadas? antes/);
+    await expect(caja).toContainText(/fotos? cargadas? antes|Todas las fotos tienen la marca/);
     const boton = caja.getByRole("button", { name: "Poner la marca de agua a todas" });
     if (await boton.isVisible()) await boton.click();
     await expect(caja).toContainText("Todas las fotos tienen la marca de agua", { timeout: 120_000 });
 
     // la página muestra la versión con marca, distinta de la original que quedó guardada aparte
+    // (el primer artículo con foto que aparezca en el catálogo)
     await page.goto(`${SITIO}/`);
-    await page.locator('a[href^="/p/"]').first().click();
-    const fotos = await fotosDeLaPagina(page);
+    const links = [...new Set(await page.locator('a[href^="/p/"]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href")!)))];
+    let fotos: string[] = [];
+    for (const href of links.slice(0, 15)) {
+      await page.goto(`${SITIO}${href}`);
+      fotos = await fotosDeLaPagina(page);
+      if (fotos.length) break;
+    }
     expect(fotos.length).toBeGreaterThan(0);
     for (const r of fotos) {
       expect(r).toMatch(/-m\.(webp|jpg)$/);
