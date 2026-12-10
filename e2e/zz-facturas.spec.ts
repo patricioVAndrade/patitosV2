@@ -95,7 +95,12 @@ test.describe("Panel: cargar desde factura", () => {
     await page.goto(enPanel("/panel/factura"));
     const otro = Buffer.from(pdf.toString("latin1").replace("CORONEL MAYORISTA", "OTRA EMPRESA SRL ."), "latin1");
     await page.getByTestId("archivo-factura").setInputFiles({ ...archivo, buffer: otro });
-    await expect(page.getByTestId("factura-proveedor")).toContainText("Se leyó 1 renglón");
+    // dibujar la hoja del PDF para mandarla puede tardar en una máquina lenta
+    const paso = page.getByTestId("factura-proveedor");
+    const error = page.locator("p[role=alert]");
+    await expect(paso.or(error)).toBeVisible({ timeout: 30_000 });
+    if (await error.isVisible()) throw new Error(`La página mostró: ${await error.textContent()}`);
+    await expect(paso).toContainText("Se leyó 1 renglón");
     expect(hojas).toBeGreaterThan(0);
   });
 
