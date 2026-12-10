@@ -189,6 +189,7 @@ export type Database = {
       es_staff: { Args: Record<string, never>; Returns: boolean };
       fotos_sin_marca: { Args: { p_limite?: number }; Returns: { total: number; rutas: string[] } };
       marcar_foto: { Args: { p_ruta: string }; Returns: number };
+      unir_marcas: { Args: { p_destino: number; p_origenes: number[] }; Returns: number };
       buscar_codigo: { Args: { p_codigo: string }; Returns: ResultadoCodigo };
       buscar_en_listas: { Args: { p_texto: string; p_limite?: number }; Returns: ItemLista[] };
       cambiar_productos: { Args: { p_ids: string[]; p_cambios: Json }; Returns: number };
@@ -218,9 +219,11 @@ export type Database = {
       registrar_venta: { Args: { p_forma_pago: number; p_items: Json }; Returns: { id: number; total: number } };
       anular_venta: { Args: { p_id: number }; Returns: null };
       ventas_del_dia: { Args: { p_dia?: string | null }; Returns: VentasDelDia };
+      ventas_periodo: { Args: { p_desde: string; p_hasta: string }; Returns: VentasPeriodo };
       guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
       resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
+      cartitas_detalle: { Args: { p_dias?: number }; Returns: DetalleCartitas };
       tarjetas_pendientes: {
         Args: { p_ids?: string[] | null; p_limite?: number };
         Returns: { total: number; items: { id: string; sku: string; ruta_full: string; firma: string }[] };
@@ -277,6 +280,11 @@ export type AnalisisFactura = {
 };
 export type ResultadoCargaFactura = { creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number };
 
+export type DetalleCartitas = {
+  total: number;
+  textos: { texto: string; veces: number }[];
+  articulos: { id: string; sku: string; nombre: string; disponibilidad: Disponibilidad; estado: EstadoProducto; precio: number | null; marca: string | null; categoria: string | null; veces: number }[];
+};
 export type ResumenCartitas = {
   total: number;
   /** Lo que escribieron (no está en el catálogo): para pedirlo al proveedor */
@@ -297,6 +305,13 @@ export type VentaDelDia = {
   id: number; fecha: string; forma_pago: string; recargo: number; cuotas: number; subtotal: number; total: number;
   anulada: boolean; quien: string | null;
   items: { nombre: string; sku: string | null; precio: number; cantidad: number }[];
+};
+export type VentasPeriodo = {
+  desde: string; hasta: string; cantidad: number; total: number; unidades: number;
+  por_forma: { forma_pago: string; cantidad: number; total: number }[];
+  por_dia: { dia: string; cantidad: number; total: number }[];
+  articulos: { nombre: string; sku: string; cantidad: number; total: number }[];
+  ventas: VentaDelDia[];
 };
 export type VentasDelDia = {
   dia: string; cantidad: number; total: number;

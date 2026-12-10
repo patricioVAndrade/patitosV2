@@ -45,7 +45,7 @@ export function GuardiaPanel({ children }: { children: React.ReactNode }) {
     <ProveedorPanel perfil={perfil}>
       <div className="min-h-dvh md:flex">
         <NavPanel perfil={perfil} />
-        <main className="mx-auto w-full max-w-3xl px-4 pb-28 pt-4 md:pb-10">{children}</main>
+        <main className={`mx-auto w-full ${ruta?.startsWith("/panel/cobrar") ? "max-w-6xl" : "max-w-3xl"} px-4 pb-28 pt-4 md:pb-10`}>{children}</main>
       </div>
     </ProveedorPanel>
   );

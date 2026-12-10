@@ -37,3 +37,10 @@ export const IconoCarta = ({ className }: P) => (<svg {...base(className)}><rect
 export const IconoCaja = ({ className }: P) => (<svg {...base(className)}><rect x="3" y="10" width="18" height="10" rx="2" /><path d="M7 10V5h7v5M16 7h3v3M7 14h2m3 0h2m3 0h0M7 17h10" /></svg>);
 export const IconoTarjeta = ({ className }: P) => (<svg {...base(className)}><rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="M2.5 10h19M6 15h4" /></svg>);
 export const IconoVentas = ({ className }: P) => (<svg {...base(className)}><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6" /></svg>);
+/** Portapapeles con tilde: verificar si siguen habiendo los artículos. */
+export const IconoVerificar = ({ className }: P) => (<svg {...base(className)}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 13l2 2 4-4" /></svg>);
+/** Lápiz sobre una hoja: completar datos que faltan. */
+export const IconoCompletar = ({ className }: P) => (<svg {...base(className)}><path d="M12 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10M18.5 3.5a2.1 2.1 0 0 1 3 3L13 15l-4 1 1-4Z" /></svg>);
+/** Etiqueta con «M»: marcas. */
+export const IconoMarcas = ({ className }: P) => (<svg {...base(className)}><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z" /><path d="M7 7h.01" /></svg>);
+export const IconoAjustePrecio = ({ className }: P) => (<svg {...base(className)}><circle cx="12" cy="12" r="9" /><path d="M14.5 9.5c-.4-1-1.4-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.1 0-2.1-.5-2.5-1.5M12 6.5V8m0 8v1.5" /></svg>);

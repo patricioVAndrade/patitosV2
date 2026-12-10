@@ -8,6 +8,17 @@ import { mensajeError } from "@/lib/errores";
 import { moneda } from "@/lib/formato";
 import { conRecargo, valorCuota, type FormaPago } from "@/lib/mostrador";
 import { puede } from "@/lib/permisos";
+import { ModalConfirmar } from "@/componentes/panel/ModalConfirmar";
+
+/** Lo que cambia, en palabras, para confirmarlo antes de guardar. */
+function detalleCambios(f: FormaPago, c: Partial<FormaPago>): string[] {
+  const d: string[] = [];
+  if (c.nombre !== undefined && c.nombre !== f.nombre) d.push(`Nombre: «${f.nombre}» → «${c.nombre}»`);
+  if (c.recargo !== undefined && Number(c.recargo) !== Number(f.recargo)) d.push(`Recargo: ${f.recargo}% → ${c.recargo}%`);
+  if (c.cuotas !== undefined && c.cuotas !== f.cuotas) d.push(`Cuotas: ${f.cuotas} → ${c.cuotas}`);
+  if (c.activa !== undefined && c.activa !== f.activa) d.push(c.activa ? "Vuelve a aparecer en Cobrar y Consultar" : "Deja de aparecer en Cobrar y Consultar");
+  return d;
+}
 
 /** Formas de pago de «Cobrar» y «Consultar precio»: el recargo (%) sobre el precio de lista y las cuotas. */
 export default function PaginaFormasPago() {
@@ -16,6 +27,7 @@ export default function PaginaFormasPago() {
   const admin = puede.administrarUsuarios(perfil.rol);
   const [cambios, setCambios] = useState<Record<number, Partial<FormaPago>>>({});
   const [nueva, setNueva] = useState({ nombre: "", recargo: "0", cuotas: "1" });
+  const [confirmar, setConfirmar] = useState<{ tipo: "guardar"; f: FormaPago } | { tipo: "agregar" } | null>(null);
   const { datos, error, recargar } = useCargar(async () => {
     const { data, error } = await supabase.from("formas_pago").select("*").order("orden");
     if (error) throw error;
@@ -24,6 +36,7 @@ export default function PaginaFormasPago() {
   });
 
   async function guardar(f: FormaPago) {
+    setConfirmar(null);
     const c = cambios[f.id];
     if (!c) return;
     const { error } = await supabase.from("formas_pago").update(c).eq("id", f.id);
@@ -32,6 +45,7 @@ export default function PaginaFormasPago() {
     recargar();
   }
   async function agregar() {
+    setConfirmar(null);
     const { error } = await supabase.from("formas_pago").insert({
       nombre: nueva.nombre.trim(), recargo: Number(nueva.recargo.replace(",", ".")) || 0, cuotas: Math.max(1, Number(nueva.cuotas) || 1),
       orden: (datos?.length ?? 0) + 1,
@@ -68,7 +82,10 @@ export default function PaginaFormasPago() {
               {admin && (
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-coral" checked={v.activa} onChange={(e) => cambiar({ activa: e.target.checked })} /> Se usa</label>
-                  <button className="btn-primario px-4 py-1.5 text-sm" disabled={!cambios[f.id]} onClick={() => guardar(f)}>Guardar</button>
+                  <div className="flex gap-2">
+                    {cambios[f.id] && <button className="btn-claro px-3 py-1.5 text-sm" onClick={() => setCambios((x) => { const n = { ...x }; delete n[f.id]; return n; })}>Descartar</button>}
+                    <button className="btn-primario px-4 py-1.5 text-sm" disabled={!cambios[f.id] || !detalleCambios(f, cambios[f.id] ?? {}).length} onClick={() => setConfirmar({ tipo: "guardar", f })}>Guardar</button>
+                  </div>
                 </div>
               )}
             </li>
@@ -83,8 +100,23 @@ export default function PaginaFormasPago() {
             <input className="campo" inputMode="decimal" aria-label="Recargo %" value={nueva.recargo} onChange={(e) => setNueva({ ...nueva, recargo: e.target.value })} />
             <input className="campo" inputMode="numeric" aria-label="Cuotas" value={nueva.cuotas} onChange={(e) => setNueva({ ...nueva, cuotas: e.target.value })} />
           </div>
-          <button className="btn-claro w-full" disabled={nueva.nombre.trim().length < 2} onClick={agregar}>Agregar</button>
+          <button className="btn-claro w-full" disabled={nueva.nombre.trim().length < 2} onClick={() => setConfirmar({ tipo: "agregar" })}>Agregar</button>
         </section>
+      )}
+
+      {confirmar?.tipo === "guardar" && (
+        <ModalConfirmar titulo={`¿Guardar los cambios de «${confirmar.f.nombre}»?`} alCancelar={() => setConfirmar(null)} alConfirmar={() => guardar(confirmar.f)}
+          peligro={cambios[confirmar.f.id]?.activa === false}>
+          <ul className="list-disc space-y-1 pl-5">
+            {detalleCambios(confirmar.f, cambios[confirmar.f.id] ?? {}).map((d) => <li key={d}>{d}</li>)}
+          </ul>
+          <p className="mt-2 text-suave">Se aplica enseguida en Cobrar y Consultar precio.</p>
+        </ModalConfirmar>
+      )}
+      {confirmar?.tipo === "agregar" && (
+        <ModalConfirmar titulo="¿Agregar esta forma de pago?" textoConfirmar="Sí, agregar" alCancelar={() => setConfirmar(null)} alConfirmar={agregar}>
+          <p><strong>{nueva.nombre.trim()}</strong>: recargo {Number(nueva.recargo.replace(",", ".")) || 0}%, {Math.max(1, Number(nueva.cuotas) || 1)} {Math.max(1, Number(nueva.cuotas) || 1) === 1 ? "cuota" : "cuotas"}.</p>
+        </ModalConfirmar>
       )}
     </div>
   );

@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from "react";
 import { IconoCerrar } from "@/componentes/ui/Iconos";
 
-const FORMATOS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "qr_code"] as const;
+// Solo códigos de barras: los QR que suelen venir al lado en las cajas se ignoran
+const FORMATOS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"] as const;
 
 interface Detector { detect(fuente: HTMLVideoElement): Promise<{ rawValue: string }[]> }
 
@@ -24,6 +25,8 @@ export async function crearDetector(): Promise<Detector> {
   return new BarcodeDetector({ formats: [...FORMATOS] });
 }
 
+const CLAVE_LADO = "patitos.escaner.lado";
+
 export function Escaner({ abierto, alLeer, alCerrar }: { abierto: boolean; alLeer: (codigo: string) => void; alCerrar: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState("");
@@ -31,6 +34,19 @@ export function Escaner({ abierto, alLeer, alCerrar }: { abierto: boolean; alLee
   const pista = useRef<MediaStreamTrack | null>(null);
   const callback = useRef(alLeer);
   callback.current = alLeer; // siempre la última versión, sin reiniciar la cámara
+  // Trasera o frontal: se recuerda en este equipo
+  const [lado, setLado] = useState<"environment" | "user">("environment");
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- preferencia guardada, se lee al abrir
+      if (localStorage.getItem(CLAVE_LADO) === "user") setLado("user");
+    } catch { /* sin almacenamiento */ }
+  }, []);
+  function cambiarLado() {
+    const otro = lado === "user" ? "environment" : "user";
+    setLado(otro);
+    try { localStorage.setItem(CLAVE_LADO, otro); } catch { /* sin almacenamiento */ }
+  }
 
   useEffect(() => {
     if (!abierto) return;
@@ -43,7 +59,7 @@ export function Escaner({ abierto, alLeer, alCerrar }: { abierto: boolean; alLee
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("sin-camara");
         flujo = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: lado }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
         if (!activo || !video.current) return;
@@ -87,7 +103,7 @@ export function Escaner({ abierto, alLeer, alCerrar }: { abierto: boolean; alLee
       flujo?.getTracks().forEach((t) => t.stop());
       pista.current = null;
     };
-  }, [abierto]);
+  }, [abierto, lado]);
 
   async function alternarLinterna() {
     if (!pista.current || linterna === null) return;
@@ -105,14 +121,17 @@ export function Escaner({ abierto, alLeer, alCerrar }: { abierto: boolean; alLee
         <button onClick={alCerrar} className="btn bg-white/15 text-white"><IconoCerrar className="size-4" /> Cerrar</button>
       </div>
       <div className="relative flex flex-1 items-center justify-center overflow-hidden">
-        <video ref={video} playsInline muted className="max-h-full w-full object-cover" />
+        <video ref={video} playsInline muted className={`max-h-full w-full object-cover ${lado === "user" ? "-scale-x-100" : ""}`} />
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-36 w-[85%] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border-4 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
           <div className="absolute inset-x-3 top-1/2 h-0.5 animate-pulse bg-coral" />
         </div>
       </div>
       <div className="space-y-3 p-4 text-center text-sm">
         {error ? <p className="rounded-xl bg-red-600/90 p-3">{error}</p> : <p className="opacity-80">Con buena luz y el código derecho lee al instante.</p>}
-        {linterna !== null && <button onClick={alternarLinterna} className="btn bg-white/15 text-white">{linterna ? "Apagar linterna" : "Encender linterna"}</button>}
+        <div className="flex flex-wrap justify-center gap-2">
+          <button onClick={cambiarLado} className="btn bg-white/15 text-white">{lado === "user" ? "Usar cámara trasera" : "Usar cámara frontal"}</button>
+          {linterna !== null && <button onClick={alternarLinterna} className="btn bg-white/15 text-white">{linterna ? "Apagar linterna" : "Encender linterna"}</button>}
+        </div>
       </div>
     </div>
   );

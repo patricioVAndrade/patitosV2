@@ -84,7 +84,9 @@ test.describe("Panel: novedades", () => {
     await entrarComoAdmin(page);
     await ir(page, "/panel/revisar");
     await expect(page.getByText(/para revisar$|Todo al día/)).toBeVisible();
-    await page.getByRole("tab", { name: "Datos que faltan" }).click();
+    // «Datos que faltan» tiene su propio apartado (el link viejo redirige)
+    await ir(page, "/panel/revisar?ver=faltan");
+    await expect(page).toHaveURL(/\/panel\/completar$/);
     await expect(page.getByTestId("faltantes").or(page.getByText("No falta nada"))).toBeVisible();
   });
 

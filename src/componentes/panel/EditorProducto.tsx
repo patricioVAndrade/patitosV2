@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { comprimirFoto, subirFoto, borrarFotos, urlOriginal, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
-import { esCodigoDeBarras, marcaVisible, nombreVisible, normalizar, urlFoto, urlProducto } from "@/lib/formato";
+import { esCodigoDeBarras, marcaVisible, moneda, nombreVisible, normalizar, urlFoto, urlProducto } from "@/lib/formato";
 import { mensajeError } from "@/lib/errores";
 import { actualizarTarjetas } from "@/lib/tarjetas";
 import { env } from "@/lib/env";
@@ -13,6 +13,8 @@ import { usePanel } from "./ContextoPanel";
 import { Escaner } from "./Escaner";
 import { CompartirImagen } from "./CompartirImagen";
 import { AvisoRepetidos } from "./AvisoRepetidos";
+import { SelectorMarca } from "./SelectorMarca";
+import { VisorFoto } from "./VisorFoto";
 import { IconoBasura, IconoCamara, IconoEscanear, IconoFlechaDer, IconoFlechaIzq, IconoFotos } from "@/componentes/ui/Iconos";
 
 type CodigoEd = { codigo: string; tipo: TipoCodigo; proveedor_id: number | null };
@@ -58,9 +60,14 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [variantes, setVariantes] = useState(b?.variantes ?? "");
   const [descripcion, setDescripcion] = useState(b?.descripcion ?? "");
   const [categoriaId, setCategoriaId] = useState<number>(b?.categoria_id ?? pre.categoria_id ?? listas.categorias.find((c) => c.nombre === "Varios")?.id ?? listas.categorias[0]?.id ?? 0);
-  const [marcaTexto, setMarcaTexto] = useState(
-    listas.marcas.find((m) => m.id === (b?.marca_id ?? pre.marca_id))?.nombre ?? pre.marcaTexto ?? "",
+  // La marca se elige de las cargadas; si una lista trae otra, queda como aviso («marcaLeida»)
+  const marcaDeTexto = (t?: string | null) => (t ? listas.marcas.find((m) => normalizar(m.nombre) === normalizar(t.trim()))?.id ?? null : null);
+  const [marcaId, setMarcaId] = useState<number | null>(
+    listas.marcas.some((m) => m.id === (b?.marca_id ?? pre.marca_id)) ? (b?.marca_id ?? pre.marca_id ?? null) : marcaDeTexto(pre.marcaTexto),
   );
+  const [marcaLeida, setMarcaLeida] = useState<string | null>(null);
+  const marcaNombre = listas.marcas.find((m) => m.id === marcaId)?.nombre ?? null;
+  const [fotoGrande, setFotoGrande] = useState<number | null>(null);
   const [proveedorId, setProveedorId] = useState<number | null>(b?.proveedor_id ?? pre.proveedor_id ?? null);
   const [precio, setPrecio] = useState(b?.precio?.toString() ?? pre.precio?.toString() ?? "");
   const [precioAnterior, setPrecioAnterior] = useState(b?.precio_anterior?.toString() ?? "");
@@ -121,7 +128,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     setNombre(s.nombre);
     const cat = listas.categorias.find((c) => normalizar(c.nombre) === normalizar(s.categoria ?? ""));
     if (cat) setCategoriaId(cat.id);
-    if (s.marca && !marcaTexto) setMarcaTexto(s.marca);
+    if (s.marca && !marcaId) { setMarcaId(marcaDeTexto(s.marca)); setMarcaLeida(s.marca); }
     setProveedorId(s.proveedor_id);
     if (s.precio_sugerido !== null && !precio) setPrecio(String(s.precio_sugerido));
     if (s.costo !== null && !costo) setCosto(String(s.costo));
@@ -173,7 +180,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       if (!nombre.trim()) setNombre(it.nombre);
       const cat = listas.categorias.find((x) => normalizar(x.nombre) === normalizar(it.categoria ?? ""));
       if (cat && !nombre.trim()) setCategoriaId(cat.id);
-      if (it.marca && !marcaTexto) setMarcaTexto(it.marca);
+      if (it.marca && !marcaId) { setMarcaId(marcaDeTexto(it.marca)); setMarcaLeida(it.marca); }
       if (proveedorId === null) setProveedorId(it.proveedor_id);
       if (it.precio_sugerido !== null && !precio) setPrecio(String(it.precio_sugerido));
       if (it.costo !== null && !costo) setCosto(String(it.costo));
@@ -184,21 +191,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     avisar(`Código ${c} agregado ✔`, "info");
   }
 
-  async function resolverMarca(): Promise<number | null> {
-    const t = marcaTexto.trim();
-    if (!t) return null;
-    const existente = listas.marcas.find((m) => normalizar(m.nombre) === normalizar(t));
-    if (existente) return existente.id;
-    const { data, error } = await supabase.from("marcas").insert({ nombre: t.toUpperCase(), slug: "" }).select("id").single();
-    if (error) {
-      // Otra persona la creó recién: la buscamos
-      const { data: otra } = await supabase.from("marcas").select("id,nombre");
-      const m = (otra ?? []).find((x) => normalizar(x.nombre) === normalizar(t));
-      if (m) return m.id;
-      throw error;
-    }
-    return data.id;
-  }
+
 
   const sinGuardar = useMemo(() => fotos.some((f) => f.nueva), [fotos]);
   useEffect(() => {
@@ -237,7 +230,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     setGuardando(true);
     const subidas: FotoSubida[] = [];
     try {
-      const marca_id = await resolverMarca();
+      const marca_id = marcaId;
       // 1) subir fotos nuevas (en paralelo, de a 3)
       const lista: FotoSubida[] = [];
       const huellas: { ruta_thumb: string; huella: string }[] = [];
@@ -301,8 +294,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
               sku={p.sku}
               link={`${env.sitioUrl}${urlProducto(p)}`}
               datos={{
-                nombre: nombreVisible(nombre || p.nombre, marcaTexto),
-                marca: marcaTexto.trim() ? marcaVisible(marcaTexto.trim().toUpperCase()) : null,
+                nombre: nombreVisible(nombre || p.nombre, marcaNombre),
+                marca: marcaNombre ? marcaVisible(marcaNombre) : null,
                 foto: fotos[0]?.existente ? fotoSinMarca ?? urlFoto(fotos[0].existente.ruta_full) : fotos[0]?.nueva?.previa ?? null,
                 precio: num(precio),
                 precioVisible: mostrarPrecio || enOferta,
@@ -337,7 +330,9 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           {fotos.map((f, i) => (
             <div key={f.clave} className="relative aspect-square overflow-hidden rounded-xl border border-borde bg-crema">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={f.nueva ? f.nueva.previa : urlFoto(f.existente?.ruta_thumb)} alt={`Foto ${i + 1}`} className="size-full object-contain" />
+              <button type="button" className="size-full" onClick={() => setFotoGrande(i)} aria-label={`Ver la foto ${i + 1} en grande`}>
+                <img src={f.nueva ? f.nueva.previa : urlFoto(f.existente?.ruta_thumb)} alt={`Foto ${i + 1}`} className="size-full object-contain" />
+              </button>
               {i === 0 && <span className="absolute left-1 top-1 rounded-full bg-coral px-2 text-[0.65rem] font-semibold text-white">Principal</span>}
               {f.nueva && <span className="absolute right-1 top-1 rounded-full bg-sky-600 px-2 text-[0.65rem] text-white">{Math.round((f.nueva.thumb.size + f.nueva.full.size) / 1024)} KB</span>}
               <div className="absolute inset-x-0 bottom-0 flex justify-between bg-black/40 p-1">
@@ -363,6 +358,10 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           </label>
         </div>
       </section>
+
+      {fotoGrande !== null && fotos[fotoGrande] && (
+        <VisorFoto fotos={fotos} indice={fotoGrande} alCambiar={setFotoGrande} />
+      )}
 
       {/* DATOS PRINCIPALES */}
       <section className="space-y-3">
@@ -398,18 +397,34 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           </div>
           <div>
             <label htmlFor="marca" className="etiqueta-campo">Marca</label>
-            <input id="marca" list="lista-marcas" value={marcaTexto} onChange={(e) => setMarcaTexto(e.target.value)} className="campo uppercase" placeholder="Ej: DURAVIT" autoComplete="off" />
-            <datalist id="lista-marcas">{listas.marcas.map((m) => <option key={m.id} value={m.nombre} />)}</datalist>
+            <SelectorMarca key={marcaId ?? "sin"} id="marca" marcas={listas.marcas} valor={marcaId} alCambiar={setMarcaId} leida={marcaLeida ?? pre.marcaTexto} />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="precio" className="etiqueta-campo">Precio de venta</label>
-            <input id="precio" value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" className="campo" placeholder="Opcional" />
+        <div className="tarjeta space-y-2 p-3" data-testid="precios">
+          <div className={`grid gap-3 ${verCostos ? "grid-cols-2" : "grid-cols-1"}`}>
+            {verCostos && (
+              <div>
+                <label htmlFor="costo" className="etiqueta-campo">Precio Costo <span className="font-normal">(no se publica)</span></label>
+                <input id="costo" value={costo} onChange={(e) => setCosto(e.target.value)} inputMode="decimal" className="campo" placeholder="Lo que se paga" />
+              </div>
+            )}
+            <div>
+              <label htmlFor="precio" className="etiqueta-campo">Precio Venta</label>
+              <input id="precio" value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" className="campo" placeholder="Opcional" />
+            </div>
           </div>
-          <div className="flex flex-col justify-end gap-1 pb-1 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={mostrarPrecio} onChange={(e) => setMostrarPrecio(e.target.checked)} className="size-4 accent-coral" /> Mostrar precio</label>
+          {verCostos && (
+            <button type="button" className="btn-claro w-full text-sm" disabled={num(costo) === null} onClick={async () => {
+              const c = num(costo);
+              if (c === null) return;
+              const { data, error } = await supabase.rpc("precio_sugerido", { p_costo: c });
+              if (error) return avisar(mensajeError(error), "error");
+              if (data !== null && data !== undefined) { setPrecio(String(data)); avisar(`Precio Venta sugerido: ${moneda(data)}`, "info"); }
+            }}>Sugerir Precio Venta (costo × 2, redondeado)</button>
+          )}
+          <div className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={mostrarPrecio} onChange={(e) => setMostrarPrecio(e.target.checked)} className="size-4 accent-coral" /> Mostrar precio en la web</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={enOferta} onChange={(e) => setEnOferta(e.target.checked)} className="size-4 accent-coral" /> Oferta 🔥</label>
           </div>
         </div>
@@ -521,21 +536,6 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
                 ))}
               </div>
             </fieldset>
-          )}
-          {verCostos && (
-            <div className="rounded-xl border border-dashed border-borde p-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-suave">Interno · no se publica</p>
-              <label htmlFor="costo" className="etiqueta-campo">Costo</label>
-              <div className="flex gap-2">
-                <input id="costo" value={costo} onChange={(e) => setCosto(e.target.value)} inputMode="decimal" className="campo" />
-                <button type="button" className="btn-claro whitespace-nowrap" onClick={async () => {
-                  const c = num(costo);
-                  if (c === null) return;
-                  const { data } = await supabase.rpc("precio_sugerido", { p_costo: c });
-                  if (data !== null && data !== undefined) setPrecio(String(data));
-                }}>Sugerir precio</button>
-              </div>
-            </div>
           )}
         </div>
       </details>

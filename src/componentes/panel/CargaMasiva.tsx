@@ -9,6 +9,7 @@ import { usePanel } from "./ContextoPanel";
 import { Escaner } from "./Escaner";
 import { IconoCerrar, IconoEscanear, IconoFotos } from "@/componentes/ui/Iconos";
 import { AvisoRepetidos } from "./AvisoRepetidos";
+import { SelectorMarca } from "./SelectorMarca";
 
 type Estado = "comprimiendo" | "listo" | "subiendo" | "ok" | "error";
 interface Borrador { id: string; foto?: FotoComprimida; nombre: string; codigo: string; precio: string; estado: Estado; mensaje?: string }
@@ -17,7 +18,7 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [categoriaId, setCategoriaId] = useState(categorias.find((c) => c.nombre === "Varios")?.id ?? categorias[0]?.id ?? 0);
-  const [marcaTexto, setMarcaTexto] = useState("");
+  const [marcaElegida, setMarcaElegida] = useState<number | null>(null);
   const [visible, setVisible] = useState(true);
   const [borradores, setBorradores] = useState<Borrador[]>([]);
   const [publicando, setPublicando] = useState(false);
@@ -53,23 +54,12 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
     setTimeout(() => refs.current[nuevos[0]!.id]?.focus(), 50);
   }
 
-  async function marcaId(): Promise<number | null> {
-    const t = marcaTexto.trim();
-    if (!t) return null;
-    const m = marcas.find((x) => normalizar(x.nombre) === normalizar(t));
-    if (m) return m.id;
-    const { data, error } = await supabase.from("marcas").insert({ nombre: t.toUpperCase(), slug: "" }).select("id").single();
-    if (error) throw error;
-    marcas.push({ id: data.id, nombre: t.toUpperCase() });
-    return data.id;
-  }
-
   async function publicar() {
     setPublicando(true);
     let ok = 0, mal = 0, sinNombre = 0;
     const creados: string[] = [];
     let marca_id: number | null = null;
-    try { marca_id = await marcaId(); } catch (e) { avisar(mensajeError(e), "error"); setPublicando(false); return; }
+    marca_id = marcaElegida;
     try { localStorage.setItem("ultimaCategoria", String(categoriaId)); } catch { /* */ }
 
     for (const b of borradores) {
@@ -111,7 +101,7 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Carga masiva</h1>
+      <h1 className="text-xl font-semibold">Carga Masiva</h1>
       <section className="tarjeta space-y-3 p-4">
         <p className="text-sm text-suave">Sacá todas las fotos primero, elegilas juntas acá, escribí los nombres (Enter pasa al siguiente) y publicá todo de una vez.</p>
         <div className="grid grid-cols-2 gap-3">
@@ -123,8 +113,7 @@ export function CargaMasiva({ categorias, marcas }: { categorias: { id: number; 
           </div>
           <div>
             <label htmlFor="m-marca" className="etiqueta-campo">Marca para todos</label>
-            <input id="m-marca" list="m-marcas" value={marcaTexto} onChange={(e) => setMarcaTexto(e.target.value)} className="campo uppercase" placeholder="Opcional" />
-            <datalist id="m-marcas">{marcas.map((m) => <option key={m.id} value={m.nombre} />)}</datalist>
+            <SelectorMarca key={marcaElegida ?? "sin"} id="m-marca" marcas={marcas} valor={marcaElegida} alCambiar={setMarcaElegida} />
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">

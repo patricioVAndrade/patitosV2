@@ -167,7 +167,7 @@ export default function PaginaConsultar() {
               </ul>
             </details>
           )}
-          <Link href="/panel/cobrar" className="btn-claro w-full">Ir a Cobrar</Link>
+          <Link href="/panel/cobrar" className="btn w-full bg-green-600 py-3 text-base font-semibold text-white hover:bg-green-700">Ir a Cobrar</Link>
         </div>
       </div>
     </div>

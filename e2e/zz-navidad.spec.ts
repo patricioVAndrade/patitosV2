@@ -66,9 +66,12 @@ test.describe("Navidad", () => {
   test("el panel muestra lo que piden y no está en la web", async ({ page }) => {
     await entrarComoAdmin(page);
     await page.goto(`${PANEL}/panel/cartitas`);
-    await expect(page.getByTestId("cartitas-textos")).toContainText(deseo);
+    // lo escrito parecido se agrupa (si la prueba corrió antes, «una bici celeste» ya puede estar con otro número)
+    await expect(page.getByTestId("cartitas-textos")).toContainText(/una bici celeste \d+/);
     await expect(page.getByTestId("cartitas-textos")).toContainText("un perrito de peluche");
     await expect(page.getByTestId("mas-pedidos")).toContainText(/pelota/i);
+    const [excel] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Descargar Excel/ }).click()]);
+    expect(excel.suggestedFilename()).toMatch(/\.xlsx$/);
   });
 
   test("apagada: la web vuelve a la normalidad", async ({ page }) => {

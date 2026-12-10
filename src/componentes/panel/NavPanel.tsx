@@ -4,20 +4,22 @@ import { usePathname } from "next/navigation";
 import type { Perfil } from "@/lib/supabase/database.types";
 import { puede } from "@/lib/permisos";
 import { env } from "@/lib/env";
-import { IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoCheck, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear } from "@/componentes/ui/Iconos";
+import { IconoAjustePrecio, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear, IconoVerificar, IconoCompletar, IconoMarcas } from "@/componentes/ui/Iconos";
 
 /** Herramientas: en la PC van en la barra lateral; en el celular, dentro de "Más". */
 export function herramientasPanel(perfil: Perfil) {
   return [
-    { href: "/panel/masiva", texto: "Masiva", Icono: IconoFotos, detalle: "Subir muchas fotos juntas y cargarlas de a una" },
-    { href: "/panel/ventas", texto: "Ventas de hoy", Icono: IconoVentas, detalle: "Lo cobrado, por forma de pago" },
+    { href: "/panel/masiva", texto: "Carga Masiva", Icono: IconoFotos, detalle: "Subir muchas fotos juntas y cargarlas de a una" },
+    { href: "/panel/factura", texto: "Cargar desde factura", Icono: IconoFactura, detalle: "Los artículos de un pedido, desde la foto o el PDF" },
+    { href: "/panel/marcas", texto: "Marcas", Icono: IconoMarcas, detalle: "Las marcas para elegir al cargar y unir repetidas" },
+    { href: "/panel/completar", texto: "Datos que faltan", Icono: IconoCompletar, detalle: "Sin foto, sin precio, sin marca y más" },
+    { href: "/panel/revisar", texto: "Verificar Existencia de artículos", Icono: IconoVerificar, detalle: "¿Sigue habiendo lo que hace mucho no se toca?" },
+    { href: "/panel/repetidos", texto: "Verificar Repetidos", Icono: IconoUnir, detalle: "Artículos que parecen cargados dos veces" },
+    { href: "/panel/precios", texto: "Ajuste de Precios", Icono: IconoAjustePrecio, detalle: "Aumentos por marca, proveedor o categoría" },
+    { href: "/panel/ventas", texto: "Ventas", Icono: IconoVentas, detalle: "Lo cobrado por día o por fechas, con descarga en Excel" },
     { href: "/panel/formas-pago", texto: "Formas de pago", Icono: IconoTarjeta, detalle: "Recargo con tarjeta y cuotas" },
-    { href: "/panel/factura", texto: "Desde factura", Icono: IconoFactura, detalle: "Cargar los artículos nuevos de un pedido en PDF" },
-    { href: "/panel/revisar", texto: "¿Sigue habiendo?", Icono: IconoCheck, detalle: "Artículos para revisar y datos que faltan" },
-    { href: "/panel/repetidos", texto: "Repetidos", Icono: IconoUnir, detalle: "Artículos que parecen cargados dos veces" },
-    { href: "/panel/web", texto: "Web: Navidad y aviso", Icono: IconoEstrella, detalle: "Decoración navideña y aviso de horarios" },
-    { href: "/panel/cartitas", texto: "Cartitas", Icono: IconoCarta, detalle: "Lo que piden en las cartitas para Papá Noel" },
-    { href: "/panel/precios", texto: "Precios", Icono: IconoEtiqueta, detalle: "Aumentos por marca, proveedor o categoría" },
+    { href: "/panel/web", texto: "Ajustes Navidad", Icono: IconoEstrella, detalle: "Decoración navideña y aviso de horarios" },
+    { href: "/panel/cartitas", texto: "Cartas Papá Noel", Icono: IconoCarta, detalle: "Lo que piden en las cartitas, con descarga en Excel" },
     { href: "/panel/marca-agua", texto: "Marca de agua", Icono: IconoFotos, detalle: "El logo en las fotos de la página" },
     ...(puede.verHistorial(perfil.rol) ? [{ href: "/panel/historial", texto: "Historial", Icono: IconoReloj, detalle: "Quién cambió qué y cuándo" }] : []),
     ...(puede.administrarUsuarios(perfil.rol) ? [{ href: "/panel/usuarios", texto: "Usuarios", Icono: IconoUsuarios, detalle: "Aprobar y bloquear al personal" }] : []),

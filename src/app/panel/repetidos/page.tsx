@@ -66,7 +66,7 @@ export default function PaginaRepetidos() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Posibles repetidos</h1>
+        <h1 className="text-xl font-semibold">Verificar Repetidos</h1>
         <p className="text-sm text-suave">
           Artículos con la foto casi igual, o con el nombre casi igual y los mismos números (así un 9″ y un 11″ no se confunden). Revisá cada par: dejá uno o marcá que son distintos.
         </p>

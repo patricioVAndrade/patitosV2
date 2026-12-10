@@ -6,9 +6,9 @@ import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
-import { agruparPorCodigo, FacturaIlegible, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
+import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
 import { facturaDeFotos, type HojaLeida } from "@/lib/facturas/foto";
-import { IconoCamara } from "@/componentes/ui/Iconos";
+import { IconoCamara, IconoFactura } from "@/componentes/ui/Iconos";
 import type { AnalisisFactura, FichaCorta, ItemFacturaExiste, ItemFacturaNuevo, ResultadoCargaFactura } from "@/lib/supabase/database.types";
 
 /** "crear" | "saltar" | id del artículo existente al que se le suma el código */
@@ -66,7 +66,16 @@ export default function PaginaFactura() {
   async function leer(archivo: File) {
     setError(null); setLectura(null); setHecho(null); setDeFotos(null); setLeyendo(true);
     try {
-      await analizar(leerFactura(await textoDePdf(archivo)), archivo.name, {});
+      let factura: Factura;
+      try {
+        factura = leerFactura(await textoDePdf(archivo));
+      } catch (e) {
+        if (!(e instanceof FacturaIlegible)) throw e;
+        // formato que no conocemos (u hoja escaneada): las hojas van a la IA como si fueran fotos
+        setLeyendo(false);
+        return leerFotos(await imagenesDePdf(archivo), archivo.name);
+      }
+      await analizar(factura, archivo.name, {});
     } catch (e) {
       setError(e instanceof FacturaIlegible ? e.message : `No pude leer la factura: ${mensajeError(e)}`);
     } finally {
@@ -75,7 +84,7 @@ export default function PaginaFactura() {
   }
 
   /** Fotos: las lee la IA en el servidor; después se elige el proveedor y sigue igual que el PDF. */
-  async function leerFotos(archivos: File[]) {
+  async function leerFotos(archivos: File[], nombre?: string) {
     setError(null); setLectura(null); setHecho(null); setDeFotos(null); setLeyendo(true);
     try {
       if (archivos.length > 4) throw new FacturaIlegible("Hasta 4 fotos por factura (una por hoja).");
@@ -86,7 +95,7 @@ export default function PaginaFactura() {
       if (!r.ok || !json.hojas) throw new FacturaIlegible(json.error ?? "No se pudo leer la foto. Probá de nuevo.");
       const { barras, ...factura } = facturaDeFotos(json.hojas);
       if (!factura.renglones.length) throw new FacturaIlegible(factura.avisos[0] ?? "No se pudo leer ningún renglón.");
-      const archivo = archivos.length === 1 ? archivos[0]!.name : `${archivos.length} fotos`;
+      const archivo = nombre ?? (archivos.length === 1 ? archivos[0]!.name : `${archivos.length} fotos`);
       setDeFotos({ factura, barras, archivo, proveedor: proveedorParecido(factura.proveedor, listas?.proveedores ?? []), otro: "" });
     } catch (e) {
       setError(e instanceof FacturaIlegible ? e.message : `No pude leer la factura: ${mensajeError(e)}`);
@@ -199,7 +208,7 @@ export default function PaginaFactura() {
       <div>
         <h1 className="text-xl font-semibold">Cargar desde factura</h1>
         <p className="text-sm text-suave">
-          Subí el detalle de pedido en PDF (el de Coronel) o sacale una foto a cualquier factura. La foto la lee una IA y no se guarda.
+          Subí la foto o el PDF de la factura: se leen los renglones, se revisan acá y recién ahí se cargan. La foto la lee una IA y no se guarda.
           Los artículos que ya tenemos se reconocen por su código; los nuevos se crean <strong>ocultos y sin foto</strong>, para que les agregues la foto y los publiques.
         </p>
       </div>
@@ -210,14 +219,15 @@ export default function PaginaFactura() {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="tarjeta flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center hover:border-coral">
             <IconoCamara className="size-7 text-coral" />
-            <span className="font-medium">Sacar foto o elegir fotos</span>
-            <span className="text-xs text-suave">Una foto por hoja, hasta 4. Derecha y con buena luz.</span>
+            <span className="font-medium">Subir Foto de las facturas</span>
+            <span className="text-xs text-suave">Una por hoja, hasta 4. Desde el celular también se puede sacar en el momento.</span>
             <input type="file" accept="image/*" multiple className="sr-only" data-testid="fotos-factura"
               onChange={(e) => { const a = Array.from(e.target.files ?? []); e.target.value = ""; if (a.length) leerFotos(a); }} />
           </label>
           <label className="tarjeta flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center hover:border-coral">
-            <span className="font-medium">{lectura ? "Elegir otro PDF" : "Elegir el PDF de la factura"}</span>
-            <span className="text-xs text-suave">El detalle de pedido de Coronel</span>
+            <IconoFactura className="size-7 text-coral" />
+            <span className="font-medium">Subir PDF de la factura</span>
+            <span className="text-xs text-suave">El archivo PDF, si el proveedor lo manda así.</span>
             <input type="file" accept="application/pdf,.pdf" className="sr-only" data-testid="archivo-factura"
               onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) leer(a); }} />
           </label>
@@ -232,7 +242,7 @@ export default function PaginaFactura() {
           <div>
             <h2 className="font-semibold">¿De qué proveedor es?</h2>
             <p className="text-sm text-suave">
-              Se leyeron {deFotos.factura.renglones.length} renglones{deFotos.factura.numero ? ` de la factura ${deFotos.factura.numero}` : ""}
+              {deFotos.factura.renglones.length === 1 ? "Se leyó 1 renglón" : `Se leyeron ${deFotos.factura.renglones.length} renglones`}{deFotos.factura.numero ? ` de la factura ${deFotos.factura.numero}` : ""}
               {deFotos.factura.proveedor ? <>. En la foto dice «{deFotos.factura.proveedor}».</> : ". En la foto no se ve el nombre del proveedor."}
             </p>
           </div>

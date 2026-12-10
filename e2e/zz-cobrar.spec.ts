@@ -74,6 +74,7 @@ test.describe("Consultar precio y cobrar", () => {
     await escanear(page, CODIGO, T);
     await expect(page.getByTestId("cuenta").getByLabel("Cantidad")).toHaveText("2");
     // un artículo sin código, buscado por nombre, se suma con su precio
+    await page.getByRole("button", { name: "Buscar por nombre" }).click();
     await page.getByLabel("Buscar por nombre").fill("auto de prueba");
     await page.getByTestId("por-nombre").getByRole("button", { name: /AUTO DE PRUEBA E2E · PB-/ }).first().click();
     await expect(page.getByTestId("cuenta").locator("li")).toHaveCount(1);
@@ -89,6 +90,8 @@ test.describe("Consultar precio y cobrar", () => {
     await page.reload();
     expect(pesos(await page.getByTestId("total").textContent())).toBe(total);
 
+    // celular: el total queda abajo y «Cobrar» abre las formas de pago
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click();
     await page.getByRole("radio", { name: /Crédito 3 cuotas/ }).click();
     const conRecargo = Math.round(total * 1.15); // en pantalla, a pesos enteros
     const cobrar = page.getByRole("button", { name: /^Cobrado/ });
@@ -98,8 +101,12 @@ test.describe("Consultar precio y cobrar", () => {
     await expect(page.getByTestId("modo")).toHaveText("Cuenta vacía");
 
     // ventas de hoy: con el total por forma de pago; anular
-    await page.getByRole("link", { name: "Ventas de hoy" }).last().click();
+    await page.getByRole("link", { name: "Ventas", exact: true }).last().click();
     await expect(page.getByTestId("resumen-ventas")).toContainText("Crédito 3 cuotas");
+    // descarga en Excel (ventas, artículos con cantidades y detalle)
+    const [excel] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Descargar Excel/ }).click()]);
+    expect(excel.suggestedFilename()).toMatch(/^ventas .*\.xlsx$/);
+    await expect(page.getByTestId("articulos-vendidos")).toContainText(/auto de prueba e2e/i);
     const venta = page.getByTestId("lista-ventas").locator("> li").first();
     await expect(venta).toContainText(/auto de prueba e2e/i);
     expect(pesos(await venta.locator("summary > span").last().textContent())).toBe(conRecargo);
@@ -109,6 +116,55 @@ test.describe("Consultar precio y cobrar", () => {
     await expect(page.getByTestId("lista-ventas").locator("> li").first()).toContainText("ANULADA");
   });
 
+
+  test("PC: se cobra todo con el teclado, sin hacer clic", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-AR", timezoneId: "America/Argentina/Buenos_Aires" });
+    const page = await ctx.newPage();
+    await entrarComoAdmin(page);
+    await page.goto(`${PANEL}/panel/cobrar`);
+    await page.evaluate(() => localStorage.removeItem("patitos.mostrador.cuenta"));
+    await page.reload();
+    await expect(page.getByTestId("modo")).toHaveText("Cuenta vacía");
+    const lector = async (codigo: string) => { await page.keyboard.type(codigo, { delay: 5 }); await page.keyboard.press("Enter"); };
+
+    // sin tocar nada: el lector suma
+    await lector(CODIGO);
+    await expect(page.getByTestId("modo")).toHaveText("1 artículo");
+    const precio = pesos(await page.getByTestId("total").textContent());
+    // aunque el cursor haya quedado en «buscar por nombre», el lector suma igual y el campo queda limpio
+    await page.getByRole("button", { name: "Buscar por nombre" }).click();
+    await page.getByLabel("Buscar por nombre").fill("pel");
+    await lector(CODIGO);
+    await expect(page.getByTestId("cuenta").getByLabel("Cantidad")).toHaveText("2");
+    await expect(page.getByLabel("Buscar por nombre")).toHaveValue("pel");
+    await page.getByLabel("Buscar por nombre").blur();
+    await page.locator("body").click({ position: { x: 5, y: 400 } });
+
+    // + y − cambian el último; un número elige la forma de pago; Enter guarda
+    // (a mano: entre tecla y tecla pasa más tiempo que entre las teclas del lector)
+    const tecla1 = async (k: string) => { await page.waitForTimeout(120); await page.keyboard.press(k); };
+    await tecla1("+");
+    await expect(page.getByTestId("cuenta").getByLabel("Cantidad")).toHaveText("3");
+    await tecla1("-");
+    await expect(page.getByTestId("cuenta").getByLabel("Cantidad")).toHaveText("2");
+    const credito3 = page.getByRole("radio", { name: /Crédito 3 cuotas/ });
+    const tecla = (await credito3.locator("kbd").textContent())!.trim();
+    await tecla1(tecla);
+    await expect(credito3).toHaveAttribute("aria-checked", "true");
+    expect(pesos(await page.getByRole("button", { name: /^Cobrado/ }).textContent())).toBe(Math.round(precio * 2 * 1.15));
+    await tecla1("Enter");
+    await expect(page.getByText(/Venta guardada/)).toBeVisible();
+    await expect(page.getByTestId("modo")).toHaveText("Cuenta vacía");
+
+    // se anula para no ensuciar las demás pruebas
+    await page.goto(`${PANEL}/panel/ventas`);
+    const venta = page.getByTestId("lista-ventas").locator("> li").first();
+    await venta.locator("summary").click();
+    page.once("dialog", (d) => d.accept());
+    await venta.getByRole("button", { name: "Anular esta venta" }).click();
+    await expect(page.getByTestId("lista-ventas").locator("> li").first()).toContainText("ANULADA");
+    await ctx.close();
+  });
   test("al cargar un artículo, un código que ya es de otro avisa y no se agrega", async ({ page }) => {
     await entrarComoAdmin(page);
     await page.getByRole("link", { name: "Cargar artículo nuevo" }).click();
@@ -129,6 +185,9 @@ test.describe("Consultar precio y cobrar", () => {
     const credito1 = page.getByTestId("formas-pago").locator("> li").filter({ has: page.locator('input[value="Crédito 1 cuota"]') });
     await credito1.getByLabel("Recargo %").fill("6");
     await credito1.getByRole("button", { name: "Guardar" }).click();
+    // pide confirmar, mostrando qué cambia
+    await expect(page.getByRole("alertdialog")).toContainText("Recargo:");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, guardar" }).click();
     await expect(page.getByText(/guardado/)).toBeVisible();
 
     await page.goto(`${PANEL}/panel/consultar`);
@@ -141,6 +200,9 @@ test.describe("Consultar precio y cobrar", () => {
     await page.goto(`${PANEL}/panel/formas-pago`);
     await credito1.getByLabel("Recargo %").fill("5");
     await credito1.getByRole("button", { name: "Guardar" }).click();
+    // pide confirmar, mostrando qué cambia
+    await expect(page.getByRole("alertdialog")).toContainText("Recargo:");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, guardar" }).click();
     await expect(page.getByText(/guardado/)).toBeVisible();
   });
 });

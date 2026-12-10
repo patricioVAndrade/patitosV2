@@ -117,7 +117,7 @@ export default function PaginaPrecios() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Aumentos de precios</h1>
+        <h1 className="text-xl font-semibold">Ajuste de Precios</h1>
         <p className="text-sm text-suave">Subí o bajá en porcentaje todos los artículos de una marca, un proveedor o una categoría.</p>
       </div>
 

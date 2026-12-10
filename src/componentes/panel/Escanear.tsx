@@ -150,16 +150,17 @@ export function Escanear({ abrirAlInicio }: { abrirAlInicio: boolean }) {
 export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: string; continuo?: boolean; alAsignar: (id: string) => void }) {
   const supabase = supabaseNavegador();
   const [texto, setTexto] = useState("");
-  const [opciones, setOpciones] = useState<{ id: string; sku: string; nombre: string }[]>([]);
+  const [opciones, setOpciones] = useState<{ id: string; sku: string; nombre: string; precio: number | null; imagenes: { ruta_thumb: string }[] }[]>([]);
 
   useEffect(() => {
     const palabras = palabrasBusqueda(texto).filter((p) => p.length > 1);
     if (!palabras.length) { setOpciones([]); return; }
     const t = setTimeout(async () => {
-      let q = supabase.from("productos").select("id,sku,nombre").limit(8);
+      let q = supabase.from("productos").select("id,sku,nombre,precio,imagenes(ruta_thumb)")
+        .order("orden", { referencedTable: "imagenes" }).limit(1, { referencedTable: "imagenes" }).limit(8);
       for (const p of palabras) q = q.ilike("busqueda", `%${p}%`);
       const { data } = await q;
-      setOpciones(data ?? []);
+      setOpciones((data ?? []) as unknown as typeof opciones);
     }, 300);
     return () => clearTimeout(t);
   }, [texto, supabase]);
@@ -173,11 +174,21 @@ export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: 
       <details className="mt-3">
         <summary className="cursor-pointer text-sm text-suave">¿Ya está cargado con otro código? Asignale este</summary>
         <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscá por nombre…" className="campo mt-2" aria-label="Buscar artículo para asignar" />
-        <ul className="mt-2 space-y-1">
+        <ul className="mt-2 space-y-1.5" data-testid="asignar-opciones">
           {opciones.map((o) => (
-            <li key={o.id}>
-              <button onClick={() => alAsignar(o.id)} className="w-full rounded-xl border border-borde bg-white px-3 py-2 text-left text-sm hover:border-coral">
-                {o.nombre} <span className="text-suave">· {o.sku}</span>
+            <li key={o.id} className="flex items-center gap-2 rounded-xl border border-borde bg-white p-1.5 text-sm">
+              {o.imagenes[0]
+                ? <img src={urlFoto(o.imagenes[0].ruta_thumb)} alt="" className="size-14 shrink-0 rounded-lg bg-crema object-contain" />
+                : <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-crema text-[0.65rem] text-suave">sin foto</span>}
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="line-clamp-2 font-medium">{o.nombre}</span>
+                <span className="text-xs text-suave">{o.sku}{o.precio !== null ? ` · ${moneda(o.precio)}` : ""}</span>
+              </span>
+              {/* en otra pestaña, para no perder el código que se está por asignar */}
+              <a href={`/panel/articulos/${o.id}`} target="_blank" rel="noopener" className="btn-claro shrink-0 px-2.5 py-1.5 text-xs" aria-label={`Ver ${o.nombre} en otra pestaña`}>Ver ↗</a>
+              <button type="button" className="btn-primario shrink-0 px-2.5 py-1.5 text-xs" aria-label={`Asignar a ${o.nombre}`}
+                onClick={() => { if (confirm(`¿Asignar el código ${codigo} a «${o.nombre}» (${o.sku})?`)) alAsignar(o.id); }}>
+                Asignar
               </button>
             </li>
           ))}

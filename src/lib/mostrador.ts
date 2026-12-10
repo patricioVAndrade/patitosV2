@@ -75,31 +75,46 @@ export const cuenta = {
 // ------------------------------------------------------------------ lector de códigos
 /**
  * Los lectores USB / inalámbricos «escriben» el código muy rápido y terminan con Enter, como un
- * teclado. Esto los escucha en toda la pantalla (salvo cuando alguien está escribiendo en un
- * campo), así no hace falta tocar nada antes de escanear.
+ * teclado. Esto los escucha en toda la pantalla, así no hace falta tocar nada antes de escanear.
+ * Si el cursor quedó en otro campo (ej. «buscar por nombre»), se nota que fue el lector por la
+ * velocidad: se borra lo que escribió ahí y se lee igual. El campo propio del código
+ * (data-lector="propio") se maneja solo con su formulario.
  */
 export function useLectorTeclado(alLeer: (codigo: string) => void) {
   const callback = useRef(alLeer);
   useEffect(() => { callback.current = alLeer; });
   useEffect(() => {
     let buffer = "";
+    let inicio = 0;
     let ultimo = 0;
     const alTeclear = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      if (t?.dataset?.lector === "propio") return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const enCampo = !!t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
       const ahora = performance.now();
-      if (ahora - ultimo > 120) buffer = ""; // tipeo humano lento: se descarta
+      if (ahora - ultimo > (enCampo ? 60 : 120)) { buffer = ""; inicio = ahora; } // tipeo humano: se descarta
       ultimo = ahora;
       if (e.key === "Enter") {
-        if (buffer.length >= 4) { e.preventDefault(); callback.current(buffer); }
+        // en un campo, sólo si fue rápido de verdad (un lector tarda pocos ms por tecla)
+        const rapido = buffer.length > 1 && (ahora - inicio) / (buffer.length) < 35;
+        if (buffer.length >= 4 && (!enCampo || (buffer.length >= 6 && rapido))) {
+          e.preventDefault();
+          if (enCampo && t instanceof HTMLInputElement && t.value.endsWith(buffer)) {
+            const valor = t.value.slice(0, -buffer.length);
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(t, valor);
+            t.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          callback.current(buffer);
+        }
         buffer = "";
       } else if (e.key.length === 1) {
+        if (!buffer) inicio = ahora;
         buffer += e.key;
       }
     };
-    window.addEventListener("keydown", alTeclear);
-    return () => window.removeEventListener("keydown", alTeclear);
+    window.addEventListener("keydown", alTeclear, true);
+    return () => window.removeEventListener("keydown", alTeclear, true);
   }, []);
 }
 

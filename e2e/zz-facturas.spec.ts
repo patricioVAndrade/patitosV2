@@ -83,12 +83,20 @@ test.describe("Panel: cargar desde factura", () => {
     await expect(page.getByTestId("factura-existentes").locator("> li")).toHaveCount(3);
   });
 
-  test("un PDF que no es de un proveedor conocido se explica", async ({ page }) => {
+  test("un PDF de otro proveedor se lee con la IA, como si fueran fotos", async ({ page }) => {
+    let hojas = 0;
+    await page.route("**/panel/factura/leer", async (r) => {
+      hojas = (r.request().postDataBuffer()?.toString("latin1").match(/hoja-\d+\.jpg/g) ?? []).length;
+      await r.fulfill({ json: { hojas: [{ proveedor: "Otra Empresa SRL", numero: "X-1", renglones: [
+        { codigo: "OT1", descripcion: "ARTICULO DE OTRA EMPRESA", cantidad: 2, precio_unitario: 1000, total: 2000 },
+      ], total_factura: 2000 }] } });
+    });
     await entrarComoAdmin(page);
     await page.goto(enPanel("/panel/factura"));
     const otro = Buffer.from(pdf.toString("latin1").replace("CORONEL MAYORISTA", "OTRA EMPRESA SRL ."), "latin1");
     await page.getByTestId("archivo-factura").setInputFiles({ ...archivo, buffer: otro });
-    await expect(page.getByText("Todavía no sé leer facturas con este formato")).toBeVisible();
+    await expect(page.getByTestId("factura-proveedor")).toContainText("Se leyó 1 renglón");
+    expect(hojas).toBeGreaterThan(0);
   });
 
   test("foto: la IA lee los renglones, se elige el proveedor, se controla y guarda los códigos de barras", async ({ page }) => {

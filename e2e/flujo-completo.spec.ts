@@ -119,7 +119,7 @@ test.describe("Panel", () => {
     await expect(emp.getByTestId("resultado")).toContainText("costo");
     await emp.getByTestId("resultado").getByRole("link", { name: /Editar/ }).click();
     await emp.waitForLoadState("networkidle");
-    await expect(emp.getByLabel("Costo")).toBeVisible();
+    await expect(emp.getByLabel("Precio Costo")).toBeVisible();
     await expect(emp.getByRole("button", { name: "Eliminar" })).toHaveCount(0);
     await ctxE.close();
     await ctxA.close();
@@ -145,8 +145,18 @@ test.describe("Panel", () => {
     await page.getByRole("link", { name: /Crear artículo nuevo/ }).click();
     await expect(page.getByTestId("codigos")).toContainText("7790000000017");
     await page.getByLabel("Nombre *").fill("Auto de prueba e2e");
-    await page.getByLabel("Marca").fill("Marca E2E");
-    await page.getByLabel("Precio de venta").fill("12500");
+    // la marca se elige de la lista: si no está, «Marcas ↗» la carga (en otra pestaña)
+    const marcas = await page.context().newPage();
+    await marcas.goto(page.url().replace(/\/panel\/.*$/, "/panel/marcas"));
+    await marcas.getByLabel("Nombre de la marca nueva").fill("Marca E2E");
+    await marcas.getByRole("button", { name: "Agregar" }).click();
+    await expect(marcas.getByText(/Marca «MARCA E2E» cargada/)).toBeVisible();
+    await marcas.close();
+    await page.reload();
+    await page.getByLabel("Nombre *").fill("Auto de prueba e2e");
+    await page.getByLabel("Marca").fill("marca e2");
+    await page.getByRole("option", { name: "MARCA E2E" }).click();
+    await page.getByLabel("Precio Venta").fill("12500");
     await page.getByLabel("Mostrar precio").check();
     await page.getByTestId("input-galeria").setInputFiles(FOTOS[0]!);
     await expect(page.getByText(/KB$/).first()).toBeVisible();
@@ -204,7 +214,7 @@ test.describe("Panel", () => {
     await ir(page, `/panel/articulos/nuevo?codigo=${process.env.E2E_CODIGO_LISTA ?? "ILU202226"}`);
     await expect(page.getByText(/Encontrado en la lista de/)).toBeVisible();
     await expect(page.getByLabel("Nombre *")).not.toHaveValue("");
-    await expect(page.getByLabel("Precio de venta")).not.toHaveValue("");
+    await expect(page.getByLabel("Precio Venta")).not.toHaveValue("");
   });
 
   test("autocompletar desde las listas al escribir el nombre", async ({ page }) => {

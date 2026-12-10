@@ -7,6 +7,19 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { ErrorCarga } from "@/componentes/panel/ErrorCarga";
 import { copiar } from "@/lib/compartir";
 import { urlFoto } from "@/lib/formato";
+import { mensajeError } from "@/lib/errores";
+import { agruparParecidos } from "@/lib/parecidos";
+import { descargarExcel, FORMATO_PESOS } from "@/lib/excel";
+import type { DetalleCartitas } from "@/lib/supabase/database.types";
+
+const STOCK = { disponible: "Hay", pocas: "Quedan pocas", agotado: "Agotado" } as const;
+
+/** Agrupa lo que escribieron parecido («pelota de futbol», «pelotas de fútbol»), sumando las veces. */
+function agruparTextos(textos: { texto: string; veces: number }[]) {
+  return agruparParecidos(textos, (t) => t.texto)
+    .map((g) => ({ nombre: g.nombre, veces: g.items.reduce((n, t) => n + t.veces, 0), variantes: g.items.map((t) => t.texto) }))
+    .sort((a, b) => b.veces - a.veces || a.nombre.localeCompare(b.nombre));
+}
 
 /**
  * Qué piden en las cartitas para Papá Noel de la web. Lo más importante: lo que NO está en el
@@ -16,15 +29,43 @@ export default function PaginaCartitas() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [dias, setDias] = useState(60);
+  const [descargando, setDescargando] = useState(false);
   const { datos, error, recargar } = useCargar(async () => {
     const { data, error } = await supabase.rpc("resumen_cartitas", { p_dias: dias });
     if (error) throw error;
     return data;
   }, [dias]);
 
+  async function excel() {
+    setDescargando(true);
+    try {
+      const { data, error } = await supabase.rpc("cartitas_detalle", { p_dias: dias });
+      if (error) throw error;
+      const d = data as DetalleCartitas;
+      const grupos = agruparTextos(d.textos);
+      await descargarExcel(`cartas papa noel ultimos ${dias} dias`, [
+        {
+          nombre: "No están en el local",
+          columnas: [{ titulo: "Lo que piden (agrupado)", ancho: 40 }, { titulo: "Veces", ancho: 8 }, { titulo: "Cómo lo escribieron", ancho: 70 }, { titulo: "Notas", ancho: 30 }],
+          filas: grupos.map((g) => [g.nombre, g.veces, g.variantes.length > 1 ? g.variantes.join(" · ") : null, null]),
+        },
+        {
+          nombre: "En el local",
+          columnas: [{ titulo: "Artículo", ancho: 48 }, { titulo: "SKU", ancho: 12 }, { titulo: "Veces pedido", ancho: 12 }, { titulo: "Cómo está en la web", ancho: 18 },
+            { titulo: "Precio", ancho: 12, formato: FORMATO_PESOS }, { titulo: "Marca", ancho: 18 }, { titulo: "Categoría", ancho: 18 }, { titulo: "Stock en el local", ancho: 16 }, { titulo: "Pedir cantidad", ancho: 14 }],
+          filas: d.articulos.map((a) => [a.nombre, a.sku, a.veces, a.estado === "publicado" ? STOCK[a.disponibilidad] : "No está en la web", a.precio, a.marca, a.categoria, null, null]),
+        },
+      ]);
+    } catch (e) {
+      avisar(`No se pudo armar el Excel: ${mensajeError(e)}`, "error");
+    } finally {
+      setDescargando(false);
+    }
+  }
+
   async function copiarLista() {
     if (!datos) return;
-    const texto = datos.textos.map((t) => `• ${t.texto}${t.veces > 1 ? ` (×${t.veces})` : ""}`).join("\n");
+    const texto = agruparTextos(datos.textos).map((t) => `• ${t.nombre}${t.veces > 1 ? ` (×${t.veces})` : ""}`).join("\n");
     if (await copiar(texto)) avisar("Lista copiada ✔ Pegala en el WhatsApp del proveedor");
   }
 
@@ -34,7 +75,7 @@ export default function PaginaCartitas() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Cartitas para Papá Noel</h1>
+        <h1 className="text-xl font-semibold">Cartas Papá Noel</h1>
         <p className="text-sm text-suave">Lo que piden en las cartitas que arman en la web (no se guardan nombres ni edades).</p>
       </div>
       <div className="flex items-center justify-between gap-2">
@@ -45,6 +86,11 @@ export default function PaginaCartitas() {
         </label>
         <p className="text-sm"><strong>{datos.total.toLocaleString("es-AR")}</strong> cartitas</p>
       </div>
+      {datos.total > 0 && (
+        <button className="btn-claro w-full" disabled={descargando} onClick={excel}>
+          {descargando ? "Armando el Excel…" : "⬇ Descargar Excel para editar"}
+        </button>
+      )}
       {datos.total === 0 ? (
         <p className="tarjeta p-6 text-center">Todavía no llegaron cartitas.</p>
       ) : (
@@ -57,9 +103,10 @@ export default function PaginaCartitas() {
             {datos.textos.length ? (
               <>
                 <ul className="flex flex-wrap gap-1.5">
-                  {datos.textos.map((t) => (
-                    <li key={t.texto} className="rounded-full border border-borde bg-white px-3 py-1 text-sm">
-                      {t.texto}{t.veces > 1 && <strong className="ml-1 text-coral">×{t.veces}</strong>}
+                  {agruparTextos(datos.textos).map((t) => (
+                    <li key={t.nombre} className="rounded-full border border-borde bg-white px-3 py-1 text-sm" title={t.variantes.length > 1 ? `Lo escribieron: ${t.variantes.join(" · ")}` : undefined}>
+                      {t.nombre}{t.veces > 1 && <strong className="ml-1 text-coral">×{t.veces}</strong>}
+                      {t.variantes.length > 1 && <span className="ml-1 text-xs text-suave">({t.variantes.length} formas)</span>}
                     </li>
                   ))}
                 </ul>

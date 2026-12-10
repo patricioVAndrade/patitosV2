@@ -72,7 +72,7 @@ test.describe("Compartir", () => {
 
     test("preparar las vistas previas y que la ficha use la tarjeta", async ({ page }) => {
       await entrarComoAdmin(page);
-      await page.goto(`${PANEL}/panel/revisar?ver=faltan`);
+      await page.goto(`${PANEL}/panel/completar`);
       await expect(page.getByTestId("faltantes").or(page.getByText("No falta nada"))).toBeVisible();
       const aviso = page.getByTestId("preparar-tarjetas");
       if (await aviso.count()) { // en una base recién cargada siempre está; si ya se prepararon, no

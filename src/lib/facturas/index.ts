@@ -59,3 +59,33 @@ export async function textoDePdf(archivo: Blob): Promise<TextoPdf[]> {
   }
   return textos;
 }
+
+/**
+ * Pasa las hojas de un PDF a imágenes (para que las lea la IA, como si fueran fotos), cuando el
+ * PDF es de un proveedor cuyo formato todavía no sabemos leer o es un escaneo sin texto.
+ */
+export async function imagenesDePdf(archivo: Blob, maxHojas = 4): Promise<File[]> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
+  const hojas: File[] = [];
+  try {
+    for (let pagina = 1; pagina <= Math.min(doc.numPages, maxHojas); pagina++) {
+      const hoja = await doc.getPage(pagina);
+      const base = hoja.getViewport({ scale: 1 });
+      const vista = hoja.getViewport({ scale: Math.min(3, 2000 / Math.max(base.width, base.height)) });
+      const lienzo = document.createElement("canvas");
+      lienzo.width = Math.round(vista.width);
+      lienzo.height = Math.round(vista.height);
+      const ctx = lienzo.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+      await hoja.render({ canvasContext: ctx, viewport: vista, canvas: lienzo }).promise;
+      const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, "image/jpeg", 0.9));
+      if (blob) hojas.push(new File([blob], `hoja-${pagina}.jpg`, { type: "image/jpeg" }));
+    }
+  } finally {
+    await doc.destroy();
+  }
+  return hojas;
+}

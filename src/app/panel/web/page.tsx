@@ -51,7 +51,7 @@ export default function PaginaWeb() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Web: Navidad y aviso</h1>
+      <h1 className="text-xl font-semibold">Ajustes Navidad</h1>
 
       <section className="tarjeta space-y-3 p-4">
         <h2 className="font-semibold">🎄 Decoración de Navidad</h2>
