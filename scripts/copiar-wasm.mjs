@@ -5,7 +5,7 @@
 import { copyFileSync, mkdirSync, existsSync } from "node:fs";
 const copias = [
   ["node_modules/zxing-wasm/dist/reader/zxing_reader.wasm", "public/zxing", "zxing_reader.wasm"],
-  ["node_modules/pdfjs-dist/build/pdf.worker.min.mjs", "public/pdfjs", "pdf.worker.min.mjs"],
+  ["node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs", "public/pdfjs", "pdf.worker.min.mjs"],
 ];
 for (const [origen, carpeta, nombre] of copias) {
   if (!existsSync(origen)) continue;

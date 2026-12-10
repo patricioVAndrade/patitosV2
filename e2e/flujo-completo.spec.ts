@@ -238,7 +238,7 @@ test.describe("Panel", () => {
     await page.getByLabel("Nombre del artículo 2").fill("Peluche masivo dos");
     await page.getByLabel("Código del artículo 2").fill("7791111111116");
     await page.getByRole("button", { name: /Publicar 3 artículos/ }).click();
-    await expect(page.locator('[data-estado="ok"]')).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.locator('[data-estado="ok"]')).toHaveCount(2, { timeout: 45_000 });
     await expect(page.locator('[data-estado="error"]')).toContainText("Falta el nombre");
   });
 

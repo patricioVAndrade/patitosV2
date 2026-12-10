@@ -42,7 +42,7 @@ export function agruparPorCodigo(renglones: RenglonFactura[]): ArticuloFactura[]
 
 /** Saca el texto (con posiciones) de un PDF, en el navegador. El archivo no se sube a ningún lado. */
 export async function textoDePdf(archivo: Blob): Promise<TextoPdf[]> {
-  const pdfjs = await import("pdfjs-dist");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs"; // copiado de node_modules al instalar
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
   const textos: TextoPdf[] = [];
@@ -65,7 +65,7 @@ export async function textoDePdf(archivo: Blob): Promise<TextoPdf[]> {
  * PDF es de un proveedor cuyo formato todavía no sabemos leer o es un escaneo sin texto.
  */
 export async function imagenesDePdf(archivo: Blob, maxHojas = 4): Promise<File[]> {
-  const pdfjs = await import("pdfjs-dist");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
   const hojas: File[] = [];
