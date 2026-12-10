@@ -18,6 +18,7 @@ export default function PaginaMarcaAgua() {
   const [trabajando, setTrabajando] = useState(false);
   const [hechas, setHechas] = useState(0);
   const [fallidas, setFallidas] = useState<string[]>([]);
+  const [motivo, setMotivo] = useState<string | null>(null);
   const { datos, error, recargar } = useCargar(async () => {
     const { data, error } = await supabase.rpc("fotos_sin_marca", { p_limite: 1 });
     if (error) throw error;
@@ -25,7 +26,7 @@ export default function PaginaMarcaAgua() {
   });
 
   async function marcarTodas() {
-    setTrabajando(true); setHechas(0); setFallidas([]);
+    setTrabajando(true); setHechas(0); setFallidas([]); setMotivo(null);
     const malas = new Set<string>();
     let n = 0;
     try {
@@ -38,9 +39,14 @@ export default function PaginaMarcaAgua() {
           try {
             await marcarFotoExistente(supabase, r);
             setHechas(++n);
-          } catch {
+          } catch (e) {
+            console.error("marca de agua", r, e);
             malas.add(r);
             setFallidas([...malas]);
+            const texto = (e as { message?: string })?.message ?? String(e);
+            setMotivo((m) => m ?? `${r}: ${texto}`);
+            // si las primeras fallan todas por lo mismo, no tiene sentido seguir con las 1900
+            if (malas.size >= 5 && n === 0) throw new Error(`No se pudo poner la marca: ${texto}`);
           }
         }
       }
@@ -89,7 +95,10 @@ export default function PaginaMarcaAgua() {
           </div>
         )}
         {!!fallidas.length && (
-          <p className="text-sm text-red-700">{fallidas.length} {fallidas.length === 1 ? "foto no se pudo" : "fotos no se pudieron"} hacer (quedan sin marca, se puede reintentar).</p>
+          <div className="text-sm text-red-700">
+            <p>{fallidas.length} {fallidas.length === 1 ? "foto no se pudo" : "fotos no se pudieron"} hacer (quedan sin marca, se puede reintentar).</p>
+            {motivo && <p className="mt-1 break-all font-mono text-xs" data-testid="motivo">{motivo}</p>}
+          </div>
         )}
       </section>
     </div>

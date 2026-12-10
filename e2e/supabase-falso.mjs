@@ -188,7 +188,10 @@ async function storage(req, res, url) {
     if (subido.datos.length > 1048576) return json(res, 413, { error: "Payload too large" });
     const f = archivo(objeto[1], objeto[2]);
     if (!f) return json(res, 400, { error: "ruta inválida" });
-    if (fs.existsSync(f) && req.headers["x-upsert"] !== "true") return json(res, 409, { error: "Duplicate", message: "The resource already exists" });
+    // como Supabase: «upsert» pide permiso de lectura y el panel no lo tiene sobre «productos»
+    if (req.headers["x-upsert"] === "true" && objeto[1] === "productos" && verificar(bearer(req))?.role !== "service_role")
+      return json(res, 403, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
+    if (fs.existsSync(f) && req.headers["x-upsert"] !== "true") return json(res, 409, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, subido.datos);
     return json(res, 200, { Key: `${objeto[1]}/${objeto[2]}`, Id: crypto.randomUUID() });

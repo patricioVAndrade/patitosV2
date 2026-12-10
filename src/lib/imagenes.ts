@@ -259,11 +259,15 @@ export async function marcarFotoExistente(supabase: SupabaseClient<Database>, ru
   canvas.getContext("2d")!.drawImage(img, 0, 0);
   if ("close" in img) img.close();
   const marcada = await conMarca(canvas, tipo);
-  const opciones = { contentType: tipo, cacheControl: "31536000", upsert: true };
+  // Sin «upsert»: pisar un archivo pide permiso de lectura sobre el bucket, que «productos» no da
+  // al panel. Si ya está subido (un intento anterior que se cortó), sirve igual: se sube entero o nada.
+  const opciones = { contentType: tipo, cacheControl: "31536000", upsert: false };
+  const yaEsta = (e: { message?: string; statusCode?: string } | null) =>
+    !!e && /exist|duplicate|409/i.test(`${e.message ?? ""} ${e.statusCode ?? ""}`);
   const o = await supabase.storage.from(ORIGINALES).upload(nueva, new Blob([original], { type: tipo }), opciones);
-  if (o.error) throw o.error;
+  if (o.error && !yaEsta(o.error)) throw o.error;
   const m = await supabase.storage.from(BUCKET).upload(nueva, marcada, opciones);
-  if (m.error) throw m.error;
+  if (m.error && !yaEsta(m.error)) throw m.error;
   const { error } = await supabase.rpc("marcar_foto", { p_ruta: ruta });
   if (error) throw error;
   await supabase.storage.from(BUCKET).remove([ruta]);
