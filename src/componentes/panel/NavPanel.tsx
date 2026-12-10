@@ -18,6 +18,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/web", texto: "Web: Navidad y aviso", Icono: IconoEstrella, detalle: "Decoración navideña y aviso de horarios" },
     { href: "/panel/cartitas", texto: "Cartitas", Icono: IconoCarta, detalle: "Lo que piden en las cartitas para Papá Noel" },
     { href: "/panel/precios", texto: "Precios", Icono: IconoEtiqueta, detalle: "Aumentos por marca, proveedor o categoría" },
+    { href: "/panel/marca-agua", texto: "Marca de agua", Icono: IconoFotos, detalle: "El logo en las fotos de la página" },
     ...(puede.verHistorial(perfil.rol) ? [{ href: "/panel/historial", texto: "Historial", Icono: IconoReloj, detalle: "Quién cambió qué y cuándo" }] : []),
     ...(puede.administrarUsuarios(perfil.rol) ? [{ href: "/panel/usuarios", texto: "Usuarios", Icono: IconoUsuarios, detalle: "Aprobar y bloquear al personal" }] : []),
   ];

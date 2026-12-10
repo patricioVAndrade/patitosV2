@@ -3,16 +3,26 @@
 // Se estandarizan: cuadradas, fondo blanco, producto centrado y sin bordes blancos de más.
 // Una foto de 3-5 MB queda en ~20 KB (miniatura) + ~90 KB (zoom): el 1 GB gratis
 // de Supabase alcanza para miles de artículos y la web carga rápido.
+//
+// Marca de agua: la foto grande de la página lleva el logo al medio, semitransparente
+// (productos/<ruta>-m.webp). La original sin marca se guarda en el bucket privado «originales»
+// con la misma ruta, y es la que usan el panel para compartir (historias, vistas previas).
+// Las miniaturas no llevan marca.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./supabase/database.types";
 import { areaUtil, lienzoCuadrado, type Rect } from "./encuadre";
+import { urlFoto } from "./formato";
 
 const BUCKET = "productos";
+const ORIGINALES = "originales";
+/** Opacidad y ancho (proporción del lado) del logo de la marca de agua. */
+export const MARCA = { opacidad: 0.2, ancho: 0.55 } as const;
 const TAMANIOS = { thumb: { lado: 400, calidad: 0.72 }, full: { lado: 1000, calidad: 0.78 } } as const;
 
 export type FotoComprimida = {
   thumb: Blob;
-  full: Blob;
+  full: Blob;      // original, sin marca
+  fullMarca: Blob; // la que se ve en la página
   ancho: number;
   alto: number;
   previa: string; // URL local para mostrarla antes de subir
@@ -135,14 +145,54 @@ async function generar(fuente: ImageBitmap | HTMLImageElement, recorte: Rect, la
   return { blob, w: l.lienzo, h: l.lienzo, canvas };
 }
 
+let logoCargado: Promise<HTMLImageElement> | null = null;
+function logo(): Promise<HTMLImageElement> {
+  logoCargado ??= new Promise((ok, mal) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => { logoCargado = null; mal(new Error("No se pudo cargar el logo para la marca de agua")); };
+    img.src = "/logo.png";
+  });
+  return logoCargado;
+}
+
+/** Dibuja el logo al medio, semitransparente, sobre el lienzo (que ya tiene la foto). */
+async function dibujarMarca(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("El navegador no permite procesar imágenes");
+  const l = await logo();
+  const w = canvas.width * MARCA.ancho;
+  const h = (l.naturalHeight / l.naturalWidth) * w;
+  ctx.save();
+  ctx.globalAlpha = MARCA.opacidad;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(l, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  ctx.restore();
+}
+
+/** La foto grande con la marca de agua, en el mismo formato. */
+async function conMarca(canvas: HTMLCanvasElement, tipo: string): Promise<Blob> {
+  await dibujarMarca(canvas);
+  const calidad = tipo === "image/webp" ? TAMANIOS.full.calidad : Math.min(TAMANIOS.full.calidad + 0.05, 0.9);
+  const blob = await aBlob(canvas, tipo, calidad);
+  if (!blob) throw new Error("No se pudo comprimir la imagen");
+  return blob;
+}
+
 export async function comprimirFoto(file: File | Blob): Promise<FotoComprimida> {
   const fuente = await abrir(file);
   const recorte = calcularRecorte(fuente);
   const t = await generar(fuente, recorte, TAMANIOS.thumb.lado, TAMANIOS.thumb.calidad);
   const f = await generar(fuente, recorte, TAMANIOS.full.lado, TAMANIOS.full.calidad);
   if ("close" in fuente) fuente.close();
-  return { thumb: t.blob, full: f.blob, ancho: f.w, alto: f.h, previa: URL.createObjectURL(t.blob), pesoOriginal: file.size, huella: huellaDe(t.canvas) };
+  const fullMarca = await conMarca(f.canvas, f.blob.type);
+  return { thumb: t.blob, full: f.blob, fullMarca, ancho: f.w, alto: f.h, previa: URL.createObjectURL(t.blob), pesoOriginal: file.size, huella: huellaDe(t.canvas) };
 }
+
+/** ¿La foto grande ya tiene la marca de agua? (las que la llevan terminan en «-m.webp»). */
+export const tieneMarca = (ruta: string) => /-m\.(webp|jpg)$/.test(ruta);
+/** Ruta de la versión con marca de una foto vieja: «x.webp» → «x-m.webp». */
+export const rutaConMarca = (ruta: string) => ruta.replace(/\.(webp|jpg)$/, "-m.$1");
 
 function rutaUnica(blob: Blob, sufijo: string): string {
   const ext = blob.type === "image/webp" ? "webp" : "jpg";
@@ -152,22 +202,70 @@ function rutaUnica(blob: Blob, sufijo: string): string {
   return `${carpeta}/${azar}-${sufijo}.${ext}`;
 }
 
-/** Sube miniatura + versión grande. Si falla la segunda, borra la primera. */
+/** Sube miniatura, original (privada) y versión con marca. Si algo falla, borra lo que subió. */
 export async function subirFoto(supabase: SupabaseClient<Database>, foto: FotoComprimida): Promise<FotoSubida> {
   const ruta_thumb = rutaUnica(foto.thumb, "t");
-  const ruta_full = rutaUnica(foto.full, "f");
+  const ruta_full = rutaUnica(foto.full, "f-m");
   const opciones = (b: Blob) => ({ contentType: b.type, cacheControl: "31536000", upsert: false });
   const r1 = await supabase.storage.from(BUCKET).upload(ruta_thumb, foto.thumb, opciones(foto.thumb));
   if (r1.error) throw r1.error;
-  const r2 = await supabase.storage.from(BUCKET).upload(ruta_full, foto.full, opciones(foto.full));
-  if (r2.error) {
+  const r2 = await supabase.storage.from(ORIGINALES).upload(ruta_full, foto.full, opciones(foto.full));
+  const r3 = r2.error ? null : await supabase.storage.from(BUCKET).upload(ruta_full, foto.fullMarca, opciones(foto.fullMarca));
+  const error = r2.error ?? r3?.error;
+  if (error) {
     await supabase.storage.from(BUCKET).remove([ruta_thumb]);
-    throw r2.error;
+    if (!r2.error) await supabase.storage.from(ORIGINALES).remove([ruta_full]);
+    throw error;
   }
   return { ruta_thumb, ruta_full, ancho: foto.ancho, alto: foto.alto };
 }
 
 export async function borrarFotos(supabase: SupabaseClient<Database>, rutas: (string | null | undefined)[]) {
   const lista = rutas.filter((r): r is string => !!r);
-  if (lista.length) await supabase.storage.from(BUCKET).remove(lista);
+  if (!lista.length) return;
+  await supabase.storage.from(BUCKET).remove(lista);
+  const originales = lista.filter(tieneMarca);
+  if (originales.length) await supabase.storage.from(ORIGINALES).remove(originales);
+}
+
+/**
+ * URL para usar la foto SIN marca en el panel (historias, vistas previas de los links).
+ * Devuelve una URL local (blob:) que hay que liberar con URL.revokeObjectURL cuando ya no se use;
+ * si la original no está (fotos viejas sin marcar), la pública, que todavía no tiene marca.
+ */
+export async function urlOriginal(supabase: SupabaseClient<Database>, ruta: string): Promise<string> {
+  if (!tieneMarca(ruta)) return urlFoto(ruta);
+  const { data, error } = await supabase.storage.from(ORIGINALES).download(ruta);
+  if (error || !data) return urlFoto(ruta);
+  return URL.createObjectURL(data);
+}
+
+/**
+ * Le pone la marca de agua a una foto vieja: guarda la original en privado, sube la versión con
+ * marca con otro nombre, cambia la ruta en la base y borra la vieja pública. Se puede repetir sin
+ * problema si se cortó a la mitad. Devuelve la ruta nueva.
+ */
+export async function marcarFotoExistente(supabase: SupabaseClient<Database>, ruta: string): Promise<string> {
+  if (tieneMarca(ruta)) return ruta;
+  const nueva = rutaConMarca(ruta);
+  const r = await fetch(urlFoto(ruta), { cache: "no-store" });
+  if (!r.ok) throw new Error(`No se pudo bajar la foto ${ruta}`);
+  const original = await r.blob();
+  const tipo = /\.webp$/.test(ruta) ? "image/webp" : "image/jpeg";
+  const img = await abrir(original);
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  canvas.getContext("2d")!.drawImage(img, 0, 0);
+  if ("close" in img) img.close();
+  const marcada = await conMarca(canvas, tipo);
+  const opciones = { contentType: tipo, cacheControl: "31536000", upsert: true };
+  const o = await supabase.storage.from(ORIGINALES).upload(nueva, new Blob([original], { type: tipo }), opciones);
+  if (o.error) throw o.error;
+  const m = await supabase.storage.from(BUCKET).upload(nueva, marcada, opciones);
+  if (m.error) throw m.error;
+  const { error } = await supabase.rpc("marcar_foto", { p_ruta: ruta });
+  if (error) throw error;
+  await supabase.storage.from(BUCKET).remove([ruta]);
+  return nueva;
 }

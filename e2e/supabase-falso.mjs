@@ -156,35 +156,51 @@ function archivoDeMultipart(buf, tipo) {
   return null;
 }
 async function storage(req, res, url) {
-  const publico = url.pathname.match(/^\/storage\/v1\/object\/public\/productos\/(.+)$/);
-  if (publico && req.method === "GET") {
-    const f = path.join(DIR, decodeURIComponent(publico[1]));
-    if (!f.startsWith(DIR) || !fs.existsSync(f)) return json(res, 404, { error: "not_found" });
+  // «productos» es público (se lee sin sesión); «originales» es privado (solo el personal)
+  const archivo = (bucket, ruta) => {
+    const base = bucket === "productos" ? DIR : path.join(DIR, "..", "storage-" + bucket);
+    const f = path.join(base, decodeURIComponent(ruta));
+    return f.startsWith(base) ? f : null;
+  };
+  const enviar = (f) => {
     res.writeHead(200, { "content-type": f.endsWith(".webp") ? "image/webp" : "image/jpeg", "cache-control": "max-age=31536000", ...cors });
     return fs.createReadStream(f).pipe(res);
+  };
+  const publico = url.pathname.match(/^\/storage\/v1\/object\/public\/productos\/(.+)$/);
+  if (publico && req.method === "GET") {
+    const f = archivo("productos", publico[1]);
+    if (!f || !fs.existsSync(f)) return json(res, 404, { error: "not_found" });
+    return enviar(f);
   }
-  const objeto = url.pathname.match(/^\/storage\/v1\/object\/productos\/(.+)$/);
+  const objeto = url.pathname.match(/^\/storage\/v1\/object\/(productos|originales)\/(.+)$/);
+  if (objeto && req.method === "GET") {
+    if (!(await esStaff(bearer(req)))) return json(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    const f = archivo(objeto[1], objeto[2]);
+    if (!f || !fs.existsSync(f)) return json(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    return enviar(f);
+  }
   if (objeto && (req.method === "POST" || req.method === "PUT")) {
     if (!(await esStaff(bearer(req)))) return json(res, 403, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
     const tipo = req.headers["content-type"] ?? "";
     const cuerpo = await leer(req);
-    const archivo = tipo.startsWith("multipart/") ? archivoDeMultipart(cuerpo, tipo) : { mime: tipo, datos: cuerpo };
-    if (!archivo || !["image/webp", "image/jpeg"].includes(archivo.mime)) return json(res, 415, { error: "invalid_mime_type", message: `tipo no permitido: ${archivo?.mime}` });
-    if (archivo.datos.length > 1048576) return json(res, 413, { error: "Payload too large" });
-    const f = path.join(DIR, decodeURIComponent(objeto[1]));
-    if (!f.startsWith(DIR)) return json(res, 400, { error: "ruta inválida" });
+    const subido = tipo.startsWith("multipart/") ? archivoDeMultipart(cuerpo, tipo) : { mime: tipo, datos: cuerpo };
+    if (!subido || !["image/webp", "image/jpeg"].includes(subido.mime)) return json(res, 415, { error: "invalid_mime_type", message: `tipo no permitido: ${subido?.mime}` });
+    if (subido.datos.length > 1048576) return json(res, 413, { error: "Payload too large" });
+    const f = archivo(objeto[1], objeto[2]);
+    if (!f) return json(res, 400, { error: "ruta inválida" });
     if (fs.existsSync(f) && req.headers["x-upsert"] !== "true") return json(res, 409, { error: "Duplicate", message: "The resource already exists" });
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, archivo.datos);
-    return json(res, 200, { Key: `productos/${objeto[1]}`, Id: crypto.randomUUID() });
+    fs.writeFileSync(f, subido.datos);
+    return json(res, 200, { Key: `${objeto[1]}/${objeto[2]}`, Id: crypto.randomUUID() });
   }
-  if (url.pathname === "/storage/v1/object/productos" && req.method === "DELETE") {
+  const borrar = url.pathname.match(/^\/storage\/v1\/object\/(productos|originales)$/);
+  if (borrar && req.method === "DELETE") {
     if (!(await esStaff(bearer(req)))) return json(res, 403, { error: "Unauthorized" });
     const { prefixes = [] } = JSON.parse((await leer(req)).toString() || "{}");
     const borrados = [];
     for (const p of prefixes) {
-      const f = path.join(DIR, p);
-      if (f.startsWith(DIR) && fs.existsSync(f)) { fs.unlinkSync(f); borrados.push({ name: p }); }
+      const f = archivo(borrar[1], p);
+      if (f && fs.existsSync(f)) { fs.unlinkSync(f); borrados.push({ name: p }); }
     }
     return json(res, 200, borrados);
   }

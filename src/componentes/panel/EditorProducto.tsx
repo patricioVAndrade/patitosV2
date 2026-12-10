@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
-import { comprimirFoto, subirFoto, borrarFotos, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
+import { comprimirFoto, subirFoto, borrarFotos, urlOriginal, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
 import { esCodigoDeBarras, marcaVisible, nombreVisible, normalizar, urlFoto, urlProducto } from "@/lib/formato";
 import { mensajeError } from "@/lib/errores";
 import { actualizarTarjetas } from "@/lib/tarjetas";
@@ -76,6 +76,20 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [etiquetas, setEtiquetas] = useState<number[]>(iniciales.etiquetas);
   const [costo, setCosto] = useState(iniciales.costo?.toString() ?? "");
   const [fotos, setFotos] = useState<FotoEd[]>(iniciales.imagenes.map((i) => ({ clave: i.ruta_thumb, existente: { ruta_thumb: i.ruta_thumb, ruta_full: i.ruta_full, ancho: i.ancho ?? 0, alto: i.alto ?? 0 } })));
+  // Para compartir (historias de IG): la primera foto SIN la marca de agua de la página
+  const rutaPrimera = fotos[0]?.existente?.ruta_full ?? null;
+  const [fotoSinMarca, setFotoSinMarca] = useState<string | null>(null);
+  useEffect(() => {
+    if (!rutaPrimera) return;
+    let url: string | null = null;
+    let vigente = true;
+    urlOriginal(supabase, rutaPrimera).then((u) => {
+      url = u;
+      if (vigente) setFotoSinMarca(u);
+      else if (u.startsWith("blob:")) URL.revokeObjectURL(u);
+    });
+    return () => { vigente = false; if (url?.startsWith("blob:")) URL.revokeObjectURL(url); setFotoSinMarca(null); };
+  }, [supabase, rutaPrimera]);
   const [comprimiendo, setComprimiendo] = useState(0);
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState<string[]>([]);
@@ -289,7 +303,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
               datos={{
                 nombre: nombreVisible(nombre || p.nombre, marcaTexto),
                 marca: marcaTexto.trim() ? marcaVisible(marcaTexto.trim().toUpperCase()) : null,
-                foto: fotos[0]?.existente ? urlFoto(fotos[0].existente.ruta_full) : fotos[0]?.nueva?.previa ?? null,
+                foto: fotos[0]?.existente ? fotoSinMarca ?? urlFoto(fotos[0].existente.ruta_full) : fotos[0]?.nueva?.previa ?? null,
                 precio: num(precio),
                 precioVisible: mostrarPrecio || enOferta,
                 precioAnterior: num(precioAnterior),

@@ -187,6 +187,8 @@ export type Database = {
     Functions: {
       guardar_producto: { Args: { datos: Json }; Returns: { id: string; sku: string; fotos_quitadas: string[] } };
       es_staff: { Args: Record<string, never>; Returns: boolean };
+      fotos_sin_marca: { Args: { p_limite?: number }; Returns: { total: number; rutas: string[] } };
+      marcar_foto: { Args: { p_ruta: string }; Returns: number };
       buscar_codigo: { Args: { p_codigo: string }; Returns: ResultadoCodigo };
       buscar_en_listas: { Args: { p_texto: string; p_limite?: number }; Returns: ItemLista[] };
       cambiar_productos: { Args: { p_ids: string[]; p_cambios: Json }; Returns: number };

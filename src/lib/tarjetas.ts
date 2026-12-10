@@ -4,7 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./supabase/database.types";
 import { generarTarjeta } from "./imagenCompartir";
-import { urlFoto } from "./formato";
+import { urlOriginal } from "./imagenes";
 import { sitioCorto } from "./compartir";
 import { env } from "./env";
 
@@ -27,7 +27,9 @@ export async function actualizarTarjetas(supabase: Cliente, ids?: string[], alAv
     const listas: { id: string; ruta: string; firma: string }[] = [];
     await Promise.all(items.map(async (i) => {
       try {
-        const blob = await generarTarjeta(urlFoto(i.ruta_full), sitioCorto(env.sitioUrl));
+        // la vista previa del link usa la foto sin marca de agua
+        const foto = await urlOriginal(supabase, i.ruta_full);
+        const blob = await generarTarjeta(foto, sitioCorto(env.sitioUrl)).finally(() => { if (foto.startsWith("blob:")) URL.revokeObjectURL(foto); });
         const ruta = `tarjetas/${i.id}-${i.firma.slice(0, 8)}.jpg`;
         const { error: e } = await supabase.storage.from("productos").upload(ruta, blob, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
         // ya estaba subida (un intento anterior que se cortó antes de guardarla): sirve igual

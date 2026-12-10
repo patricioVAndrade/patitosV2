@@ -5,7 +5,7 @@ Sistema nuevo, desde cero, que reemplaza al generador estático (`build.py` + Gi
 - **Catálogo público** (`/`): se actualiza en el momento en que alguien carga u oculta algo. Tiene página propia por artículo (aparece en Google), búsqueda sin importar tildes, categorías, ofertas, novedades, agotados al final y botón de WhatsApp.
 - **Panel del local** (`/panel`): pensado para el celular.
   - **Escanear** con la cámara o una lectora.
-  - **Alta con fotos**: se comprimen en el celular a unos 20 + 90 KB.
+  - **Alta con fotos**: se comprimen en el celular a unos 20 + 90 KB. La foto grande de la página lleva el **logo como marca de agua** (al medio, 20%); la original sin marca queda en un bucket privado y es la que usan las imágenes para compartir y las vistas previas de los links. Las fotos cargadas antes se marcan en **Más → Marca de agua**.
   - **Autocompletar** desde las listas de proveedores.
   - **Carga masiva** a partir de varias fotos juntas.
   - **Cambios en lote**, **historial** de quién cambió qué y **usuarios con roles**.
@@ -138,10 +138,10 @@ Para cambiar la base:
 GitHub prueba la migración y la aplica a **prueba**. A producción se aplica a mano desde *Actions → Base de datos → produccion*. Nunca se editan migraciones ya aplicadas.
 
 Pruebas automáticas, en cada cambio:
-- 52 de permisos y reglas en la base, 46 de las funciones nuevas (búsqueda, aumentos, revisar, repetidos), 40 de la carga desde factura (con los códigos de barras), 17 de las vistas previas de links 21 de Navidad (temporada, aviso y cartitas) y 28 de Consultar y Cobrar (consulta, ventas y formas de pago).
+- 52 de permisos y reglas en la base, 46 de las funciones nuevas (búsqueda, aumentos, revisar, repetidos), 40 de la carga desde factura (con los códigos de barras), 17 de las vistas previas de links, 21 de Navidad (temporada, aviso y cartitas), 28 de Consultar y Cobrar (consulta, ventas y formas de pago) y 18 de la marca de agua.
 - 42 unitarias de TypeScript.
 - 4 de la migración en Python.
-- 39 de punta a punta en un navegador: catálogo, búsqueda con errores, marcas, Armá tu consulta, separación de dominios, login con Google, aprobación, escaneo, alta con foto, autocompletar, carga masiva, cambios en lote, historial, aumentos de precio, revisar, repetidos, compartir (imagen, link y vista previa) carga desde factura (con un PDF de ejemplo armado en la prueba, y desde foto con la respuesta de la IA simulada) Navidad (decoración, aviso, cartita y su resumen) Consultar precio y Cobrar (escaneo como lector USB, cobro con cuotas, ventas y anular).
+- 41 de punta a punta en un navegador: catálogo, búsqueda con errores, marcas, Armá tu consulta, separación de dominios, login con Google, aprobación, escaneo, alta con foto, autocompletar, carga masiva, cambios en lote, historial, aumentos de precio, revisar, repetidos, compartir (imagen, link y vista previa) carga desde factura (con un PDF de ejemplo armado en la prueba, y desde foto con la respuesta de la IA simulada) Navidad (decoración, aviso, cartita y su resumen) Consultar precio y Cobrar (escaneo como lector USB, cobro con cuotas, ventas y anular).
 - Verificación de que la app compila para Cloudflare Workers.
 
 Ver `e2e/README.md`.
