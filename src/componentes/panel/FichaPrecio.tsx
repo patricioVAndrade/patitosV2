@@ -59,8 +59,11 @@ export function FichaPrecio({ p, formas, alCobrar, grande = false }: { p: Encont
           <p className={`font-semibold leading-tight ${grande ? "text-xl" : "text-lg"}`}>{p.nombre}</p>
           <p className="text-sm text-suave">{p.marca ? `${p.marca} · ` : ""}{p.sku}</p>
           <p className="mt-1 flex flex-wrap gap-1 text-xs">
-            {p.disponibilidad === "agotado" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-800">Figura agotado</span>}
-            {p.disponibilidad === "pocas" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Quedan pocas</span>}
+            {p.stock == null && p.disponibilidad === "agotado" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-800">Figura agotado</span>}
+            {p.stock == null && p.disponibilidad === "pocas" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Quedan pocas</span>}
+            {p.stock != null
+              ? <span data-testid="stock-ficha" className={`rounded-full px-2 py-0.5 ${p.stock === 0 ? "bg-red-100 text-red-800" : "bg-emerald-100 text-emerald-900"}`}>{p.stock === 0 ? "Sin unidades en el local" : `${p.stock} en el local`}</span>
+              : <span className="rounded-full bg-crema px-2 py-0.5 text-suave">Stock sin contar</span>}
             {p.estado !== "publicado" && <span className="rounded-full bg-crema px-2 py-0.5">No está en la web</span>}
           </p>
         </div>

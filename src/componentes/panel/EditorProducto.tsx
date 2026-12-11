@@ -14,6 +14,7 @@ import { Escaner } from "./Escaner";
 import { CompartirImagen } from "./CompartirImagen";
 import { AvisoRepetidos } from "./AvisoRepetidos";
 import { SelectorMarca } from "./SelectorMarca";
+import { StockArticulo } from "@/componentes/panel/StockArticulo";
 import { VisorFoto } from "./VisorFoto";
 import { IconoBasura, IconoCamara, IconoEscanear, IconoFlechaDer, IconoFlechaIzq, IconoFotos } from "@/componentes/ui/Iconos";
 
@@ -75,6 +76,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [enOferta, setEnOferta] = useState(b?.en_oferta ?? false);
   const [estado, setEstado] = useState<EstadoProducto>(b?.estado ?? "publicado");
   const [disponibilidad, setDisponibilidad] = useState<Disponibilidad>(b?.disponibilidad ?? "disponible");
+  const [stockAuto, setStockAuto] = useState(false);
   const [nuevoHasta, setNuevoHasta] = useState(p ? p.nuevo_hasta ?? "" : hoyMas(30));
   const [edadDesde, setEdadDesde] = useState(b?.edad_desde_meses?.toString() ?? "");
   const [edadHasta, setEdadHasta] = useState(b?.edad_hasta_meses?.toString() ?? "");
@@ -435,8 +437,9 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           </div>
         )}
 
+        {p?.id && <StockArticulo productoId={p.id} alCambiar={(d) => { setStockAuto(d !== null); if (d) setDisponibilidad(d); }} />}
         <div>
-          <span className="etiqueta-campo">Stock</span>
+          <span className="etiqueta-campo">{stockAuto ? "Cómo figura en la web (se ajusta sola con el stock)" : "Stock"}</span>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Stock">
             {(["disponible", "pocas", "agotado"] as const).map((d) => (
               <button type="button" key={d} role="radio" aria-checked={disponibilidad === d} onClick={() => setDisponibilidad(d)}

@@ -44,3 +44,4 @@ export const IconoCompletar = ({ className }: P) => (<svg {...base(className)}><
 /** Etiqueta con «M»: marcas. */
 export const IconoMarcas = ({ className }: P) => (<svg {...base(className)}><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z" /><path d="M7 7h.01" /></svg>);
 export const IconoAjustePrecio = ({ className }: P) => (<svg {...base(className)}><circle cx="12" cy="12" r="9" /><path d="M14.5 9.5c-.4-1-1.4-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.1 0-2.1-.5-2.5-1.5M12 6.5V8m0 8v1.5" /></svg>);
+export const IconoStock = ({ className }: P) => (<svg {...base(className)}><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M3 7v10l9 4 9-4V7" /><path d="M12 11v10" /><path d="M7.5 9v3" /></svg>);

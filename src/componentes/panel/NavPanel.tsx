@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import type { Perfil } from "@/lib/supabase/database.types";
 import { puede } from "@/lib/permisos";
 import { env } from "@/lib/env";
-import { IconoAjustePrecio, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear, IconoVerificar, IconoCompletar, IconoMarcas } from "@/componentes/ui/Iconos";
+import { IconoAjustePrecio, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear, IconoVerificar, IconoCompletar, IconoMarcas, IconoStock } from "@/componentes/ui/Iconos";
 
 /** Herramientas: en la PC van en la barra lateral; en el celular, dentro de "Más". */
 export function herramientasPanel(perfil: Perfil) {
@@ -13,6 +13,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/factura", texto: "Cargar desde factura", Icono: IconoFactura, detalle: "Los artículos de un pedido, desde la foto o el PDF" },
     { href: "/panel/marcas", texto: "Marcas", Icono: IconoMarcas, detalle: "Las marcas para elegir al cargar y unir repetidas" },
     { href: "/panel/completar", texto: "Datos que faltan", Icono: IconoCompletar, detalle: "Sin foto, sin precio, sin marca y más" },
+    { href: "/panel/stock", texto: "Control de stock", Icono: IconoStock, detalle: "Contar por estante y qué conviene pedir" },
     { href: "/panel/revisar", texto: "Verificar Existencia de artículos", Icono: IconoVerificar, detalle: "¿Sigue habiendo lo que hace mucho no se toca?" },
     { href: "/panel/repetidos", texto: "Verificar Repetidos", Icono: IconoUnir, detalle: "Artículos que parecen cargados dos veces" },
     { href: "/panel/precios", texto: "Ajuste de Precios", Icono: IconoAjustePrecio, detalle: "Aumentos por marca, proveedor o categoría" },

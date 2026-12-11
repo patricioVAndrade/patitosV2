@@ -50,6 +50,7 @@ export default function PaginaFactura() {
   const [error, setError] = useState<string | null>(null);
   const [lectura, setLectura] = useState<Lectura | null>(null);
   const [tambienPrecio, setTambienPrecio] = useState(false);
+  const [sumarStock, setSumarStock] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState<ResultadoCargaFactura | null>(null);
   const [deFotos, setDeFotos] = useState<DeFotos | null>(null);
@@ -170,6 +171,7 @@ export default function PaginaFactura() {
       crear.length && `crear ${crear.length} artículos nuevos (ocultos, sin foto)`,
       vincular.length && `sumarle el código a ${vincular.length} que ya estaban`,
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
+      sumarStock && unidades && `sumar al stock las ${unidades} unidades que llegaron (a los nuevos y a los que ya se cuentan)`,
     ].filter(Boolean);
     if (!window.confirm(`Se va a ${partes.join(", ")}.\n\n¿Seguimos?`)) return;
     setGuardando(true);
@@ -190,9 +192,21 @@ export default function PaginaFactura() {
         costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: f.art.costo, precio: tambienPrecio ? f.item.precio_sugerido : null })),
       },
     });
+    if (error) { setGuardando(false); return avisar(mensajeError(error), "error"); }
+    // lo que llegó suma al stock: los nuevos empiezan con eso; los que ya estaban, si ya se cuentan
+    let stock: ResultadoCargaFactura["stock"] = null;
+    if (sumarStock) {
+      const items = [
+        ...data.creados.map((c, k) => ({ producto_id: c.id, cantidad: crear[k]?.art.cantidad ?? 0, nuevo: true })),
+        ...vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, cantidad: f.art.cantidad, nuevo: false })),
+        ...lectura.existentes.map((f) => ({ producto_id: f.item.producto.id, cantidad: f.art.cantidad, nuevo: false })),
+      ];
+      const r = await supabase.rpc("ingresar_stock", { p_items: items, p_referencia: `Factura ${lectura.factura.numero ?? ""}`.trim() });
+      if (r.error) avisar(`La factura se cargó, pero no se pudo sumar al stock: ${mensajeError(r.error)}`, "error");
+      else stock = r.data;
+    }
     setGuardando(false);
-    if (error) return avisar(mensajeError(error), "error");
-    setHecho(data);
+    setHecho({ ...data, stock });
     setLectura(null);
     window.scrollTo({ top: 0 });
   }
@@ -201,7 +215,8 @@ export default function PaginaFactura() {
 
   const parecidas = lectura?.nuevas.filter((f) => f.item.estado === "parecido") ?? [];
   const nuevas = lectura?.nuevas.filter((f) => f.item.estado === "nuevo") ?? [];
-  const algo = resumen.crear.length + resumen.vincular.length + resumen.costos.length;
+  const unidades = (lectura ? [...resumen.crear, ...resumen.vincular, ...lectura.existentes] : []).reduce((n, f) => n + Math.max(0, Math.floor(f.art.cantidad || 0)), 0);
+  const algo = resumen.crear.length + resumen.vincular.length + resumen.costos.length + (sumarStock ? lectura?.existentes.length ?? 0 : 0);
 
   return (
     <div className="space-y-4">
@@ -364,11 +379,18 @@ export default function PaginaFactura() {
           <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 space-y-1 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
             {resumen.invalidos.length > 0 && <p className="text-xs text-red-700">Revisá {resumen.invalidos.length === 1 ? "un nombre o precio" : `${resumen.invalidos.length} nombres o precios`}.</p>}
             {resumen.sinDecidir > 0 && <p className="text-xs text-suave">{resumen.sinDecidir} para confirmar sin elegir (no se cargan).</p>}
+            {unidades > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4" checked={sumarStock} onChange={(e) => setSumarStock(e.target.checked)} />
+                Sumar al stock lo que llegó ({unidades} {unidades === 1 ? "unidad" : "unidades"})
+              </label>
+            )}
             <button className="btn-primario w-full" disabled={!algo || guardando || resumen.invalidos.length > 0} onClick={cargar}>
               {guardando ? "Cargando…" : algo ? `Cargar: ${[
                 resumen.crear.length && `${resumen.crear.length} nuevos`,
                 resumen.vincular.length && `${resumen.vincular.length} con código`,
                 resumen.costos.length && `${resumen.costos.length} ${resumen.costos.length === 1 ? "costo" : "costos"}`,
+                sumarStock && unidades && `${unidades} al stock`,
               ].filter(Boolean).join(" · ")}` : "No hay nada para cargar"}
             </button>
           </div>
@@ -481,6 +503,7 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
         {hecho.creados.length > 0 && <>Se crearon <strong>{hecho.creados.length} artículos nuevos</strong>, ocultos hasta que les pongas foto y los publiques. </>}
         {hecho.vinculados > 0 && <>{hecho.vinculados} ya cargados ahora tienen el código del proveedor. </>}
         {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}. </>}
+        {!!hecho.stock?.unidades && <>Se sumaron <strong>{hecho.stock.unidades} {hecho.stock.unidades === 1 ? "unidad" : "unidades"}</strong> al stock de {hecho.stock.articulos} {hecho.stock.articulos === 1 ? "artículo" : "artículos"}. </>}
         {!!hecho.barras && <>{hecho.barras === 1 ? "Se guardó 1 código de barras" : `Se guardaron ${hecho.barras} códigos de barras`}: Consultar precio y Cobrar ya los reconocen.</>}
       </p>
       {hecho.creados.length > 0 && (

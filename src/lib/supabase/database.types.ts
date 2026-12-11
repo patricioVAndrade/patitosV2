@@ -176,6 +176,8 @@ export type Database = {
       formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
       codigos_no_encontrados: Tabla<{ codigo: string; veces: number; ultima_vez: string }, "codigo">;
       tarjetas: Tabla<{ producto_id: string; ruta: string; firma: string; creada: string }, "producto_id" | "ruta" | "firma">;
+      stock: Tabla<{ producto_id: string; cantidad: number; contado_en: string | null; actualizado: string }, "producto_id" | "cantidad">;
+      movimientos_stock: Tabla<{ id: number; fecha: string; producto_id: string; ubicacion_id: number; tipo: string; cantidad: number; motivo: string | null; referencia: string | null; usuario_id: string | null }, "producto_id" | "ubicacion_id" | "tipo" | "cantidad">;
     };
     Views: {
       v_catalogo: { Row: ItemCatalogo; Relationships: [] };
@@ -224,6 +226,11 @@ export type Database = {
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
       resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
       cartitas_detalle: { Args: { p_dias?: number }; Returns: DetalleCartitas };
+      guardar_conteo: { Args: { p_items: Json }; Returns: { contados: number; nuevos: number; diferencias: number } };
+      dejar_de_contar: { Args: { p_producto: string }; Returns: null };
+      ingresar_stock: { Args: { p_items: Json; p_referencia?: string | null }; Returns: { articulos: number; unidades: number } };
+      resumen_stock: { Args: Record<string, never>; Returns: ResumenStock };
+      para_pedir: { Args: { p_dias?: number; p_cobertura?: number }; Returns: ParaPedir[] };
       tarjetas_pendientes: {
         Args: { p_ids?: string[] | null; p_limite?: number };
         Returns: { total: number; items: { id: string; sku: string; ruta_full: string; firma: string }[] };
@@ -278,7 +285,7 @@ export type AnalisisFactura = {
   ya_cargada: { fecha: string; usuario: string | null; creados: number } | null;
   items: ItemFactura[];
 };
-export type ResultadoCargaFactura = { creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number };
+export type ResultadoCargaFactura = { creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number; stock?: { articulos: number; unidades: number } | null };
 
 export type DetalleCartitas = {
   total: number;
@@ -293,12 +300,17 @@ export type ResumenCartitas = {
 };
 
 /** Lo que ve el mostrador al escanear: precio REAL de venta (nunca el costo). */
+export type ResumenStock = { articulos: number; contados: number; agotados: number; pocas: number; hace_mucho: number };
+export type ParaPedir = { id: string; sku: string; nombre: string; stock: number; proveedor: string | null; marca: string | null; vendidos: number; sugerido: number };
+
 export type ConsultaMostrador =
   | { encontrado: false; codigo: string }
   | {
       encontrado: true; codigo: string; id: string; sku: string; nombre: string; marca: string | null;
       precio: number | null; precio_anterior: number | null; en_oferta: boolean;
       disponibilidad: Disponibilidad; estado: string; ruta_thumb: string | null; ruta_full: string | null;
+      /** unidades en el local; null = todavía no se contó */
+      stock?: number | null;
     };
 
 export type VentaDelDia = {
