@@ -27,6 +27,7 @@ const FILTROS = [
   { v: "agotados", t: "Agotados" },
   { v: "pocas", t: "Pocas" },
   { v: "sinfoto", t: "Sin foto" },
+  { v: "sinbarras", t: "Sin código de barras" },
   { v: "sinprecio", t: "Sin precio" },
   { v: "sinmarca", t: "Sin marca" },
   { v: "ofertas", t: "Ofertas" },
@@ -47,19 +48,22 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
 
   const cargar = useCallback(async (desde: number) => {
     setCargando(true);
-    const sinFoto = filtro === "sinfoto";
     let q = supabase
       .from("productos")
-      .select(`id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes${sinFoto ? "!left" : ""}(ruta_thumb,orden)`, { count: "exact" })
+      .select("id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes(ruta_thumb,orden)", { count: "exact" })
       .order("actualizado", { ascending: false })
       .range(desde, desde + POR_PAGINA - 1);
     if (filtro === "ocultos") q = q.neq("estado", "publicado");
+    // los que «faltan» cuentan todo lo que no está archivado (igual que los números del Inicio)
+    if (["agotados", "sinfoto", "sinbarras", "sinmarca"].includes(filtro)) q = q.neq("estado", "archivado");
     if (filtro === "agotados") q = q.eq("disponibilidad", "agotado");
     if (filtro === "pocas") q = q.eq("disponibilidad", "pocas");
     if (filtro === "sinprecio") q = q.is("precio", null);
     if (filtro === "sinmarca") q = q.is("marca_id", null);
     if (filtro === "ofertas") q = q.eq("en_oferta", true);
-    if (sinFoto) q = q.is("imagenes", null);
+    // campos calculados en la base (sin_foto / sin_barras)
+    if (filtro === "sinfoto") q = q.filter("sin_foto", "is", true);
+    if (filtro === "sinbarras") q = q.filter("sin_barras", "is", true);
     for (const p of palabrasBusqueda(texto)) q = q.ilike("busqueda", `%${p}%`);
     const { data, count, error } = await q;
     setCargando(false);

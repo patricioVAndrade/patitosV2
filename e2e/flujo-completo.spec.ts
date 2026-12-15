@@ -253,6 +253,22 @@ test.describe("Panel", () => {
     await expect(page.getByText("2 artículos actualizados ✔")).toBeVisible();
   });
 
+  test("filtros «Sin código de barras» y «Sin foto» (y que el Inicio cuente lo mismo)", async ({ page }) => {
+    await ingresarCon(page, ADMIN, "Pato");
+    await ir(page, "/panel/articulos?f=sinbarras");
+    const lista = page.getByTestId("lista-articulos");
+    await expect(lista).toContainText(/Peluche masivo uno/i);
+    await expect(lista).not.toContainText(/Peluche masivo dos/i); // tiene EAN
+
+    // el número del Inicio es el mismo que muestra la lista al entrar
+    await ir(page, "/panel");
+    const tarjeta = page.getByRole("link", { name: /Sin foto/ });
+    await expect(tarjeta).toContainText(/\d/);
+    const n = Number((await tarjeta.textContent())!.replace(/\D/g, ""));
+    await tarjeta.click();
+    await expect(page.getByText(/^[\d.]+ artículos$/)).toHaveText(`${n.toLocaleString("es-AR")} artículos`);
+  });
+
   test("el historial muestra quién hizo cada cambio", async ({ page }) => {
     await ingresarCon(page, ADMIN, "Pato");
     await ir(page, "/panel/historial");
