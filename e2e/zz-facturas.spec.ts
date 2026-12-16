@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pdfFactura } from "./pdf-factura";
+import { digitoEan13 } from "../src/lib/ean13";
+
+/** Un EAN-13 válido a partir de 12 números. */
+const ean = (doce: string) => doce + digitoEan13(doce);
 
 // "Cargar desde factura": lee un PDF con el formato de Coronel (armado acá, con datos inventados),
 // reconoce por código los artículos que ya están y crea los nuevos ocultos.
@@ -106,7 +110,7 @@ test.describe("Panel: cargar desde factura", () => {
 
   test("foto: la IA lee los renglones, se elige el proveedor, se controla y guarda los códigos de barras", async ({ page }) => {
     // La IA corre en Cloudflare: acá se simula su respuesta (con datos inventados)
-    const barras = `779${n}0001`.slice(0, 13);
+    const barras = ean(`779${n}000`.slice(0, 12));
     await page.route("**/panel/factura/leer", (r) => r.fulfill({
       json: {
         hojas: [{
@@ -151,14 +155,14 @@ test.describe("Panel: cargar desde factura", () => {
   });
 
   test("foto con el código de barras dentro de la descripción y todo ya cargado: guarda sólo los códigos", async ({ page }) => {
-    const barras = `780${n}0002`.slice(0, 13);
+    const barras = ean(`780${n}001`.slice(0, 12));
     await page.route("**/panel/factura/leer", (r) => r.fulfill({
       json: {
         hojas: [{
           proveedor: "Coronel Mayorista", numero: `0003-${n}`,
           renglones: [
             // como las facturas nuevas de Coronel: «C.Barra:» al final del nombre, sin columna aparte
-            { codigo: "SBG 266465", descripcion: `ALFOMBRA PIANO MUSICAL 45X30CM - 57309 - C.Barra: ${barras}`, cantidad: 1, precio_unitario: 12100, total: 12100, codigo_barras: null },
+            { codigo: "SBG 266465", descripcion: `ALFOMBRA PIANO MUSICAL 45X30CM - 57309 - C.Barra: ${barras}`, adicional: "ROSA", cantidad: 1, precio_unitario: 12100, total: 12100, codigo_barras: null },
           ],
           total_factura: 12100,
         }],
@@ -179,6 +183,13 @@ test.describe("Panel: cargar desde factura", () => {
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: .*1 código de barras/ }).click();
     await expect(page.getByTestId("factura-lista")).toContainText("Se guardó 1 código de barras");
+    // el modelo de la columna «Adicional» queda anotado en el artículo
+    await expect(page.getByTestId("factura-lista")).toContainText("Se anotaron los modelos");
+
+    // etiquetas: la alfombra ya tiene código de barras de fábrica, no hace falta imprimirle
+    await page.getByRole("link", { name: /Imprimir etiquetas de los que no tienen código/ }).click();
+    await expect(page).toHaveURL(/\/panel\/etiquetas/);
+    await expect(page.getByText(/1 ya tenían código de barras de fábrica/)).toBeVisible();
 
     await page.goto(enPanel("/panel/consultar"));
     await page.getByRole("radio", { name: "Sin cámara" }).click();

@@ -8,7 +8,8 @@ import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
 import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
 import { facturaDeFotos, type HojaLeida } from "@/lib/facturas/foto";
-import { IconoCamara, IconoFactura } from "@/componentes/ui/Iconos";
+import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
+import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import type { AnalisisFactura, FichaCorta, ItemFacturaExiste, ItemFacturaNuevo, ResultadoCargaFactura } from "@/lib/supabase/database.types";
 
 /** "crear" | "saltar" | id del artículo existente al que se le suma el código */
@@ -193,9 +194,22 @@ export default function PaginaFactura() {
         costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: f.art.costo, precio: tambienPrecio ? f.item.precio_sugerido : null })),
       },
     });
+    if (error) { setGuardando(false); return avisar(mensajeError(error), "error"); }
+    // todos los artículos de la factura, con lo que llegó y los modelos («Adicional»)
+    const todos = [
+      ...data.creados.map((c, k) => ({ id: c.id, art: crear[k]!.art })),
+      ...vincular.map((f) => ({ id: (f.decision as { vincular: string }).vincular, art: f.art })),
+      ...lectura.existentes.map((f) => ({ id: f.item.producto.id, art: f.art })),
+    ].filter((x) => x.id && x.art);
+    const conModelos = todos.filter((x) => x.art.adicionales.length > 0);
+    let modelos = 0;
+    if (conModelos.length) {
+      const r = await supabase.rpc("agregar_variantes", { p_items: conModelos.map((x) => ({ producto_id: x.id, modelos: x.art.adicionales })) });
+      if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los modelos: ${mensajeError(r.error)}`, "error");
+      else modelos = r.data;
+    }
     setGuardando(false);
-    if (error) return avisar(mensajeError(error), "error");
-    setHecho(data);
+    setHecho({ ...data, modelos, etiquetas: todos.map((x) => ({ id: x.id, cantidad: Math.max(1, Math.round(x.art.cantidad || 1)) })) });
     setLectura(null);
     window.scrollTo({ top: 0 });
   }
@@ -486,8 +500,14 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
         {hecho.creados.length > 0 && <>Se crearon <strong>{hecho.creados.length} artículos nuevos</strong>, ocultos hasta que les pongas foto y los publiques. </>}
         {hecho.vinculados > 0 && <>{hecho.vinculados} ya cargados ahora tienen el código del proveedor. </>}
         {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}. </>}
+        {!!hecho.modelos && <>Se anotaron los modelos (columna «Adicional») en {hecho.modelos === 1 ? "1 artículo" : `${hecho.modelos} artículos`}. </>}
         {!!hecho.barras && <>{hecho.barras === 1 ? "Se guardó 1 código de barras" : `Se guardaron ${hecho.barras} códigos de barras`}: Consultar precio y Cobrar ya los reconocen.</>}
       </p>
+      {!!hecho.etiquetas?.length && (
+        <Link href="/panel/etiquetas" className="btn-claro w-full" onClick={() => mandarAEtiquetas(hecho.etiquetas!, true)}>
+          <IconoEtiqueta className="size-5" /> Imprimir etiquetas de los que no tienen código de barras
+        </Link>
+      )}
       {hecho.creados.length > 0 && (
         <section className="space-y-2">
           <h2 className="font-semibold">Para agregarles foto</h2>
