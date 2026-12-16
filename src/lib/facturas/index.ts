@@ -44,7 +44,8 @@ export function agruparPorCodigo(renglones: RenglonFactura[]): ArticuloFactura[]
 export async function textoDePdf(archivo: Blob): Promise<TextoPdf[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs"; // copiado de node_modules al instalar
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
+  const carga = pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) });
+  const doc = await carga.promise;
   const textos: TextoPdf[] = [];
   try {
     for (let pagina = 1; pagina <= Math.min(doc.numPages, 50); pagina++) {
@@ -55,7 +56,7 @@ export async function textoDePdf(archivo: Blob): Promise<TextoPdf[]> {
       }
     }
   } finally {
-    await doc.destroy();
+    await carga.destroy();
   }
   return textos;
 }
@@ -67,7 +68,8 @@ export async function textoDePdf(archivo: Blob): Promise<TextoPdf[]> {
 export async function imagenesDePdf(archivo: Blob, maxHojas = 4): Promise<File[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
+  const carga = pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) });
+  const doc = await carga.promise;
   const hojas: File[] = [];
   try {
     for (let pagina = 1; pagina <= Math.min(doc.numPages, maxHojas); pagina++) {
@@ -85,7 +87,7 @@ export async function imagenesDePdf(archivo: Blob, maxHojas = 4): Promise<File[]
       if (blob) hojas.push(new File([blob], `hoja-${pagina}.jpg`, { type: "image/jpeg" }));
     }
   } finally {
-    await doc.destroy();
+    await carga.destroy();
   }
   return hojas;
 }
