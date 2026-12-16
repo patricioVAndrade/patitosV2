@@ -25,11 +25,21 @@ export async function GET(req: NextRequest) {
   }
 
   // Su servidor de fotos también responde sin cifrar en el mismo puerto (el navegador las carga de las dos
-  // formas). Si por https no se puede (p. ej. el certificado no le sirve al servidor de Cloudflare), se
-  // prueba así: son fotos públicas de productos, y igual se controla que sea una imagen y su tamaño.
-  // redirect «manual»: si el servidor manda a otro lado, no se sigue (queda como respuesta 3xx y se descarta
-  // abajo). En Cloudflare «error» no se puede usar sin otra opción de compatibilidad.
-  const pedir = (u: URL) => fetch(u, { headers: { "User-Agent": "PatitosBebe/1.0 (panel interno)" }, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+  // formas): si por https no se puede, se prueba así. Las redirecciones se siguen a mano, sólo dentro del
+  // mismo servidor de fotos («error» no se puede usar en Cloudflare sin otra opción de compatibilidad).
+  const pedir = async (inicio: URL): Promise<Response> => {
+    let u = inicio;
+    for (let saltos = 0; saltos < 4; saltos++) {
+      const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (PatitosBebe panel interno)", Accept: "image/*" }, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      const destino = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (!destino) return r;
+      const siguiente = new URL(destino, u);
+      if (!PERMITIDOS.has(siguiente.hostname) || !/^https?:$/.test(siguiente.protocol)) return r;
+      u = siguiente;
+    }
+    throw new Error("demasiadas redirecciones");
+  };
+  const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 120);
   let r: Response;
   try {
     r = await pedir(url);
@@ -39,13 +49,23 @@ export async function GET(req: NextRequest) {
       sinCifrar.protocol = "http:";
       r = await pedir(sinCifrar);
     } catch (e2) {
-      const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 120);
       return new NextResponse(`El proveedor no respondió (${motivo(e1)} / ${motivo(e2)})`, { status: 502 });
     }
   }
-  const tipo = r.headers.get("content-type") ?? "";
-  if (!r.ok || !tipo.startsWith("image/")) return new NextResponse("No hay foto", { status: 404 });
+  if (!r.ok) return new NextResponse(`No hay foto (el proveedor respondió ${r.status})`, { status: 404 });
   const bytes = await r.arrayBuffer();
   if (bytes.byteLength > MAXIMO) return new NextResponse("Foto demasiado grande", { status: 413 });
+  // se mira el contenido, no sólo lo que dice el servidor (a veces las manda como «application/octet-stream»)
+  const tipo = tipoImagen(new Uint8Array(bytes.slice(0, 12)));
+  if (!tipo) return new NextResponse(`No hay foto (llegó «${(r.headers.get("content-type") ?? "sin tipo").slice(0, 40)}», ${bytes.byteLength} bytes)`, { status: 404 });
   return new NextResponse(bytes, { headers: { "Content-Type": tipo, "Cache-Control": "private, max-age=3600" } });
+}
+
+/** JPEG, PNG, GIF o WebP por sus primeros bytes; null si no es una imagen. */
+function tipoImagen(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  return null;
 }
