@@ -4,7 +4,8 @@
   "name": "patitos-bebe",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-09-15",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // allow_custom_ports: las fotos de Coronel están en el puerto 70 (src/app/panel/proveedor/foto)
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "allow_custom_ports"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
   // Workers AI: lee las fotos de las facturas (src/app/panel/factura/leer). Cupo gratis diario.

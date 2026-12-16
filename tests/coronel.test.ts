@@ -1,0 +1,46 @@
+import { describe, expect, test } from "vitest";
+import { agruparCoronel, partesCodigo, urlFotoCoronel, type RenglonCoronel } from "@/lib/proveedores/coronel";
+
+// Datos inventados con la forma que devuelve el servicio de Coronel
+const fila = (x: Partial<RenglonCoronel>): RenglonCoronel => ({
+  art_codtex: "JAC", art_codnum: "900001", adi_codigo: "", adi_descri: "",
+  art_descri: "PERFUME DE PRUEBA 65CC X UNIDAD - 11111", art_codbarra: "",
+  art_fabdescri: "MARCA PRUEBA", art_rubdescri: "PERFUMES", fotoArticulo: null,
+  precio: 1400, precioInicial: "2000.0000", ...x,
+});
+
+describe("Coronel", () => {
+  test("código de la factura → partes del link", () => {
+    expect(partesCodigo("JAC284427")).toEqual({ codtex: "JAC", codnum: "284427" });
+    expect(partesCodigo("COLO 288175")).toEqual({ codtex: "COLO", codnum: "288175" });
+    expect(partesCodigo("PB-000123")).toBeNull();
+  });
+
+  test("la foto viene con «\\» en el medio y sólo se aceptan las de su servidor", () => {
+    expect(urlFotoCoronel("https://imgcoronel.dyndns.org:70/10-08-2026\\JAC-900001.JPG")).toBe("https://imgcoronel.dyndns.org:70/10-08-2026/JAC-900001.JPG");
+    expect(urlFotoCoronel("https://otro.com/x.jpg")).toBeNull();
+    expect(urlFotoCoronel("https://imgcoronel.dyndns.org:70/sinfoto.jpg")).toBeNull();
+    expect(urlFotoCoronel(null)).toBeNull();
+  });
+
+  test("junta los modelos del mismo código: un artículo con un código de barras y una foto por modelo", () => {
+    const [a, ...resto] = agruparCoronel([
+      fila({ adi_codigo: "BEL", adi_descri: "BELLA", art_codbarra: "7790000000011", fotoArticulo: "https://imgcoronel.dyndns.org:70/f\\JAC-900001-BEL.JPG" }),
+      fila({ adi_codigo: "RAPU", adi_descri: "RAPUNZEL", art_codbarra: "7790000000028", fotoArticulo: "https://imgcoronel.dyndns.org:70/f\\JAC-900001-RAPU.JPG" }),
+      fila({ art_codtex: "COLO", art_codnum: "900002", art_descri: "SET DE PRUEBA", art_codbarra: "5020000000017", precioInicial: null, precio: "999.5" }),
+    ]);
+    expect(resto).toHaveLength(1);
+    expect(a).toMatchObject({
+      codigo: "JAC900001", marca: "MARCA PRUEBA", precioLista: 2000,
+      barras: ["7790000000011", "7790000000028"],
+      fotos: ["https://imgcoronel.dyndns.org:70/f/JAC-900001-BEL.JPG", "https://imgcoronel.dyndns.org:70/f/JAC-900001-RAPU.JPG"],
+    });
+    expect(a!.modelos.map((m) => m.nombre)).toEqual(["BELLA", "RAPUNZEL"]);
+    // sin precio de lista, el que haya
+    expect(resto[0]!.precioLista).toBe(999.5);
+  });
+
+  test("el costo es el de lista, no el de la oferta", () => {
+    expect(agruparCoronel([fila({ precio: 4466, precioInicial: "6380.0000" })])[0]!.precioLista).toBe(6380);
+  });
+});

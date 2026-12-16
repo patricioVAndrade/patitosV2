@@ -193,6 +193,7 @@ export type Database = {
       buscar_codigo: { Args: { p_codigo: string }; Returns: ResultadoCodigo };
       buscar_en_listas: { Args: { p_texto: string; p_limite?: number }; Returns: ItemLista[] };
       cambiar_productos: { Args: { p_ids: string[]; p_cambios: Json }; Returns: number };
+      vincular_proveedor: { Args: { p_proveedor: number; p_items: Json }; Returns: { vinculados: number; barras: number; ocupados: { codigo: string; producto_id: string; de: { id: string; sku: string; nombre: string } }[] } };
       codigos_etiqueta: { Args: { p_productos: string[] }; Returns: { producto_id: string; codigo: string; nuevo: boolean }[] };
       agregar_variantes: { Args: { p_items: Json }; Returns: number };
       resumen_panel: {
@@ -284,6 +285,8 @@ export type ResultadoCargaFactura = {
   creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number;
   /** (de la pantalla) artículos a los que se les anotaron modelos, y lo que llegó, para imprimir etiquetas */
   modelos?: number; etiquetas?: { id: string; cantidad: number }[];
+  /** lo que se trajo de la web del proveedor (Coronel) */
+  web?: { encontrados: number; noEncontrados: string[]; barras: number; ocupados: number; fotos: number; fotosFallidas: number } | null;
 };
 
 export type DetalleCartitas = {

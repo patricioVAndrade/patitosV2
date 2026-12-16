@@ -1,0 +1,133 @@
+// Coronel Mayorista: datos de sus artículos (nombre, código de barras de cada modelo, foto y
+// precio de lista) desde el servicio que usa su propia página.
+//
+// Se consulta DESDE EL NAVEGADOR (el panel): el servicio está en una dirección IP y los Workers de
+// Cloudflare no pueden pedirle a una IP. Las fotos sí las baja nuestro servidor
+// (/panel/proveedor/foto), porque el navegador puede mostrarlas pero no procesarlas.
+//
+// No pide usuario ni contraseña: alcanza con el número de cliente (el que figura en las facturas).
+// Pedidos de a uno, sólo de nuestros artículos: nunca se recorre todo su catálogo.
+
+export const CORONEL = {
+  nombre: "Coronel",
+  api: "https://190.123.89.13:8090",
+  cliente: "4871",
+  hostFotos: "imgcoronel.dyndns.org",
+};
+
+/** Un renglón tal como lo devuelve Coronel (sólo lo que usamos). */
+export type RenglonCoronel = {
+  art_codtex: string; art_codnum: string;
+  adi_codigo?: string | null; adi_descri?: string | null;
+  art_descri: string; art_codbarra?: string | null;
+  art_fabdescri?: string | null; art_rubdescri?: string | null; art_tipodescri?: string | null;
+  fotoArticulo?: string | null;
+  precio?: number | string | null; precioInicial?: number | string | null;
+};
+
+export type ModeloCoronel = { codigo: string; nombre: string; barras: string | null; foto: string | null };
+
+/** Un artículo de Coronel con sus modelos juntos (Bella, Cenicienta… del mismo código). */
+export type ArticuloCoronel = {
+  codigo: string;              // como lo guardamos nosotros: «JAC284427»
+  nombre: string;
+  marca: string | null;
+  rubro: string | null;
+  /** precio de lista, SIN el descuento de la oferta (las ofertas vencen y el costo quedaría bajo) */
+  precioLista: number | null;
+  barras: string[];            // uno por modelo, sin repetir
+  fotos: string[];             // URL de cada foto, sin repetir
+  modelos: ModeloCoronel[];
+};
+
+const numero = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+};
+
+/** La URL de la foto viene con «\» en el medio («…/10-08-2026\\JAC-284427.JPG»). */
+export function urlFotoCoronel(u: string | null | undefined): string | null {
+  if (!u || /sinfoto/i.test(u)) return null;
+  const limpia = u.replace(/\\/g, "/").trim();
+  try {
+    const url = new URL(limpia);
+    return url.protocol === "https:" && url.hostname === CORONEL.hostFotos ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** «JAC284427» / «JAC 284427» → { codtex: "JAC", codnum: "284427" } (null si no tiene esa forma). */
+export function partesCodigo(codigo: string): { codtex: string; codnum: string } | null {
+  const m = codigo.toUpperCase().replace(/\s+/g, "").match(/^([A-Z]{2,5})(\d{3,8})$/);
+  return m ? { codtex: m[1]!, codnum: m[2]! } : null;
+}
+
+/** Junta los renglones del mismo código (uno por modelo) en un artículo. */
+export function agruparCoronel(renglones: RenglonCoronel[]): ArticuloCoronel[] {
+  const porCodigo = new Map<string, ArticuloCoronel>();
+  for (const r of renglones) {
+    const codigo = `${r.art_codtex}${r.art_codnum}`.toUpperCase().replace(/\s+/g, "");
+    let a = porCodigo.get(codigo);
+    if (!a) {
+      a = {
+        codigo, nombre: r.art_descri.replace(/\s+/g, " ").trim(),
+        marca: r.art_fabdescri?.trim() || null, rubro: r.art_rubdescri?.trim() || null,
+        precioLista: numero(r.precioInicial) ?? numero(r.precio),
+        barras: [], fotos: [], modelos: [],
+      };
+      porCodigo.set(codigo, a);
+    }
+    const barras = (r.art_codbarra ?? "").replace(/\D/g, "");
+    const foto = urlFotoCoronel(r.fotoArticulo);
+    if (barras.length >= 8 && barras.length <= 14 && !a.barras.includes(barras)) a.barras.push(barras);
+    if (foto && !a.fotos.includes(foto)) a.fotos.push(foto);
+    const nombreModelo = (r.adi_descri ?? "").trim();
+    if (nombreModelo) a.modelos.push({ codigo: (r.adi_codigo ?? "").trim(), nombre: nombreModelo, barras: barras || null, foto });
+  }
+  return [...porCodigo.values()];
+}
+
+async function pedir(ruta: string, opciones?: { signal?: AbortSignal }): Promise<RenglonCoronel[]> {
+  const r = await fetch(`${CORONEL.api}${ruta}`, { signal: opciones?.signal, cache: "no-store" });
+  if (!r.ok) throw new Error(`Coronel respondió ${r.status}`);
+  const j = (await r.json()) as { articulos?: RenglonCoronel[] };
+  return Array.isArray(j.articulos) ? j.articulos : [];
+}
+
+/** El artículo exacto por su código (null si Coronel no lo tiene o lo ocultó). */
+export async function articuloCoronel(codigo: string, opciones?: { signal?: AbortSignal }): Promise<ArticuloCoronel | null> {
+  const p = partesCodigo(codigo);
+  if (!p) return null;
+  const filas = await pedir(`/artic2/${encodeURIComponent(p.codtex)}/${encodeURIComponent(p.codnum)}/${CORONEL.cliente}/0/2`, opciones);
+  return agruparCoronel(filas)[0] ?? null;
+}
+
+/** Búsqueda por nombre (como el buscador de su página): los parecidos, hasta `cantidad`. */
+export async function buscarCoronel(texto: string, cantidad = 12, opciones?: { signal?: AbortSignal }): Promise<ArticuloCoronel[]> {
+  const q = texto.replace(/\s+-\s+\d+.*$/, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (q.length < 3) return [];
+  const params = new URLSearchParams({
+    T: "", R: "", PMIN: "0", PMAX: "100000000", PAGE: "1", CANT: String(Math.min(50, cantidad * 3)), ORD: "ASC",
+    TIPOCLIENTE: "2", CliCod: CORONEL.cliente, BanderaVen: "0", cli_categoria: "2", L: "", F: "", Q: q,
+  });
+  const filas = await pedir(`/articulos2?${params}`, opciones);
+  return agruparCoronel(filas).slice(0, cantidad);
+}
+
+/** Baja una foto de Coronel a través de nuestro servidor (para poder comprimirla y marcarla). */
+export async function bajarFotoCoronel(url: string): Promise<Blob> {
+  const r = await fetch(`/panel/proveedor/foto?url=${encodeURIComponent(url)}`);
+  if (!r.ok) throw new Error((await r.text().catch(() => "")) || `No se pudo bajar la foto (${r.status})`);
+  return await r.blob();
+}
+
+/** Hace varias cosas de a `n` a la vez (para no saturar al proveedor). */
+export async function deAPocos<T, R>(lista: T[], n: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(lista.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, lista.length) }, async () => {
+    while (i < lista.length) { const k = i++; out[k] = await fn(lista[k]!, k); }
+  }));
+  return out;
+}

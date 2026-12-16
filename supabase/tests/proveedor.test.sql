@@ -1,0 +1,68 @@
+-- =====================================================================
+-- Pruebas de vincular artículos con la web del proveedor repetidas.
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marcas.test.sql
+-- =====================================================================
+begin;
+
+create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin
+  if cond is not true then raise exception 'FALLÓ: %', msg; end if;
+  raise notice 'ok - %', msg;
+end $$;
+create function pg_temp.como(usuario uuid) returns void language plpgsql as $$
+begin
+  if usuario is null then
+    perform set_config('role', 'anon', true);
+    perform set_config('request.jwt.claims', '', true);
+  else
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', usuario, 'role', 'authenticated')::text, true);
+  end if;
+end $$;
+create function pg_temp.falla(sentencia text, estado text, msg text) returns void language plpgsql as $$
+begin
+  execute sentencia;
+  raise exception 'FALLÓ: % (no dio error)', msg;
+exception when others then
+  if sqlstate <> estado then
+    raise exception 'FALLÓ: % (error % "%", se esperaba %)', msg, sqlstate, sqlerrm, estado;
+  end if;
+  raise notice 'ok - % (%)', msg, sqlerrm;
+end $$;
+grant execute on function pg_temp.ok(boolean, text), pg_temp.como(uuid), pg_temp.falla(text, text, text) to anon, authenticated;
+
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000f401', 'empleada.marcas@x.com', '{"full_name": "Empleada"}'),
+  ('00000000-0000-0000-0000-00000000f002', 'pendiente.marcas@x.com', '{"full_name": "Pendiente"}');
+update perfiles set estado = 'activo' where id = '00000000-0000-0000-0000-00000000f401';
+
+select pg_temp.como('00000000-0000-0000-0000-00000000f401');
+create temp table a (n text, id uuid);
+grant all on a to authenticated;
+insert into a select 'uno', (guardar_producto(jsonb_build_object('nombre', 'PERFUME PRUEBA PROVEEDOR', 'categoria_id', (select id from categorias where slug = 'jugueteria'))) ->> 'id')::uuid;
+insert into a select 'otro', (guardar_producto(jsonb_build_object('nombre', 'OTRO ARTICULO PRUEBA', 'categoria_id', (select id from categorias where slug = 'jugueteria'))) ->> 'id')::uuid;
+insert into codigos (codigo, producto_id, tipo) values ('7790000000028', (select id from a where n = 'otro'), 'barras');
+insert into proveedores (nombre) values ('PROVEEDOR PRUEBA VINCULAR') on conflict do nothing;
+
+create temp table r as select vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object(
+  'producto_id', (select id from a where n = 'uno'), 'codigo', 'JAC 900001',
+  'barras', jsonb_build_array('7790000000011', '7790000000028', '7790000000011', 'xx'),
+  'modelos', jsonb_build_array('BELLA', 'RAPUNZEL')))) as j;
+grant all on r to authenticated;
+
+select pg_temp.ok((select (j ->> 'vinculados')::int from r) = 1, 'un artículo vinculado');
+select pg_temp.ok((select proveedor_id from productos where id = (select id from a where n = 'uno')) = (select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), 'queda con ese proveedor');
+select pg_temp.ok(exists (select 1 from codigos where codigo = 'JAC900001' and tipo = 'proveedor' and producto_id = (select id from a where n = 'uno')), 'guarda su código del proveedor (sin espacios)');
+select pg_temp.ok((select (j ->> 'barras')::int from r) = 1, 'un código de barras nuevo (sin repetir ni basura)');
+select pg_temp.ok((select jsonb_array_length(j -> 'ocupados') from r) = 1 and (select j -> 'ocupados' -> 0 ->> 'codigo' from r) = '7790000000028', 'avisa el que ya era de otro artículo');
+select pg_temp.ok((select producto_id from codigos where codigo = '7790000000028') = (select id from a where n = 'otro'), 'y no se lo saca al otro');
+select pg_temp.ok((select variantes from productos where id = (select id from a where n = 'uno')) = 'Bella, Rapunzel', 'anota los modelos');
+select pg_temp.ok((vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object('producto_id', (select id from a where n = 'uno'), 'codigo', 'JAC900001', 'barras', jsonb_build_array('7790000000011')))) ->> 'barras')::int = 0, 'la segunda vez no duplica nada');
+select pg_temp.falla($$select vincular_proveedor(32000::smallint, '[]')$$, '22023', 'proveedor inexistente');
+
+reset role;
+select pg_temp.como(null);
+select pg_temp.falla($$select vincular_proveedor(1::smallint, '[]')$$, '42501', 'anónimo no vincula');
+
+reset role;
+rollback;

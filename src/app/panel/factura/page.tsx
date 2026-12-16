@@ -10,13 +10,21 @@ import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDeP
 import { facturaDeFotos, type HojaLeida } from "@/lib/facturas/foto";
 import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
+import { buscarTodos, esDeCoronel, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
+import type { ArticuloCoronel } from "@/lib/proveedores/coronel";
 import type { AnalisisFactura, FichaCorta, ItemFacturaExiste, ItemFacturaNuevo, ResultadoCargaFactura } from "@/lib/supabase/database.types";
 
 /** "crear" | "saltar" | id del artículo existente al que se le suma el código */
 type Decision = "crear" | "saltar" | { vincular: string };
 type FilaNueva = { art: ArticuloFactura; item: ItemFacturaNuevo; decision: Decision; nombre: string; categoria_id: number; marca_id: number | null; precio: string };
 type FilaExiste = { art: ArticuloFactura; item: ItemFacturaExiste; actualizar: boolean };
-type Lectura = { archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[]; barras: Record<string, string> };
+type Lectura = {
+  archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[]; barras: Record<string, string>;
+  /** datos de la web del proveedor por código (sólo Coronel, por ahora); null = este proveedor no se busca */
+  web: Record<string, EstadoCoronel> | null;
+  /** precio sugerido con el costo de lista de la web */
+  sugeridos: Record<string, number | null>;
+};
 /** Factura leída de fotos, esperando que se elija el proveedor. */
 type DeFotos = { factura: Factura; barras: Record<string, string>; archivo: string; proveedor: string; otro: string };
 
@@ -42,7 +50,12 @@ function proveedorParecido(leido: string, lista: { nombre: string }[]): string {
 }
 
 const numero = (t: string) => (t.trim() === "" ? null : Number(t.replace(/\./g, "").replace(",", ".")));
-const cambioCosto = (f: FilaExiste) => f.item.producto.costo === null || Math.abs(Number(f.item.producto.costo) - f.art.costo) >= 1;
+/** El costo a usar: el precio de lista de la web del proveedor (sin el descuento de la oferta, que vence), o el de la factura. */
+const costoDe = (l: Pick<Lectura, "web">, art: ArticuloFactura) => {
+  const e = l.web?.[art.codigo];
+  return e?.estado === "ok" && e.a.precioLista ? e.a.precioLista : art.costo;
+};
+const cambioCosto = (f: FilaExiste, costo: number) => f.item.producto.costo === null || Math.abs(Number(f.item.producto.costo) - costo) >= 1;
 
 export default function PaginaFactura() {
   const supabase = supabaseNavegador();
@@ -54,6 +67,8 @@ export default function PaginaFactura() {
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState<ResultadoCargaFactura | null>(null);
   const [deFotos, setDeFotos] = useState<DeFotos | null>(null);
+  const [fotosWeb, setFotosWeb] = useState(true);
+  const [progreso, setProgreso] = useState<string | null>(null);
 
   const { datos: listas } = useCargar(async () => {
     const [c, m, p] = await Promise.all([
@@ -135,7 +150,7 @@ export default function PaginaFactura() {
       if (!item) continue;
       if (item.estado === "existe") {
         const f: FilaExiste = { art, item, actualizar: false };
-        f.actualizar = cambioCosto(f);
+        f.actualizar = cambioCosto(f, art.costo);
         existentes.push(f);
       } else {
         nuevas.push({
@@ -145,8 +160,31 @@ export default function PaginaFactura() {
         });
       }
     }
-    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras });
+    const web = esDeCoronel(factura.proveedor) ? Object.fromEntries(articulos.map((a) => [a.codigo, { estado: "buscando" } as EstadoCoronel])) : null;
+    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, web, sugeridos: {} });
+    if (web) void buscarTodos(Object.keys(web), (codigo, e) => usarWeb(codigo, e));
   }
+
+  /** Llegó lo de la web del proveedor para un código: costo de lista, precio sugerido y si cambió el costo. */
+  async function usarWeb(codigo: string, e: EstadoCoronel) {
+    let sugerido: number | null = null;
+    if (e.estado === "ok" && e.a.precioLista) {
+      const r = await supabase.rpc("precio_sugerido", { p_costo: e.a.precioLista });
+      sugerido = r.data ?? null;
+    }
+    setLectura((l) => {
+      if (!l?.web) return l;
+      const web = { ...l.web, [codigo]: e };
+      const conWeb = { web };
+      return {
+        ...l, web,
+        sugeridos: { ...l.sugeridos, [codigo]: sugerido },
+        nuevas: l.nuevas.map((f) => (f.art.codigo === codigo && sugerido !== null ? { ...f, precio: String(sugerido) } : f)),
+        existentes: l.existentes.map((f) => (f.art.codigo === codigo ? { ...f, actualizar: cambioCosto(f, costoDe(conWeb, f.art)) } : f)),
+      };
+    });
+  }
+  const elegirWeb = (codigo: string) => (a: ArticuloCoronel) => void usarWeb(codigo, { estado: "ok", a, elegido: true });
 
   function cambiarNueva(codigo: string, cambio: Partial<FilaNueva>) {
     setLectura((l) => l && { ...l, nuevas: l.nuevas.map((f) => (f.art.codigo === codigo ? { ...f, ...cambio } : f)) });
@@ -183,15 +221,15 @@ export default function PaginaFactura() {
         renglones: lectura.factura.renglones.length, total: lectura.factura.control.totalLeido,
         crear: crear.map((f) => ({
           codigo: f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id,
-          costo: f.art.costo, precio: numero(f.precio), barras: lectura.barras[f.art.codigo] ?? null,
+          costo: costoDe(lectura, f.art), precio: numero(f.precio), barras: lectura.barras[f.art.codigo] ?? null,
         })),
         // los códigos de barras que traía la factura, para los que ya estaban cargados
         barras: [
           ...lectura.existentes.map((f) => ({ producto_id: f.item.producto.id, codigo: lectura.barras[f.art.codigo] })),
           ...vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: lectura.barras[f.art.codigo] })),
         ].filter((b) => b.codigo),
-        vincular: vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: f.art.codigo, costo: f.art.costo })),
-        costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: f.art.costo, precio: tambienPrecio ? f.item.precio_sugerido : null })),
+        vincular: vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: f.art.codigo, costo: costoDe(lectura, f.art) })),
+        costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: costoDe(lectura, f.art), precio: tambienPrecio ? (lectura.sugeridos[f.art.codigo] ?? f.item.precio_sugerido) : null })),
       },
     });
     if (error) { setGuardando(false); return avisar(mensajeError(error), "error"); }
@@ -208,8 +246,37 @@ export default function PaginaFactura() {
       if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los modelos: ${mensajeError(r.error)}`, "error");
       else modelos = r.data;
     }
+
+    // lo de la web del proveedor: proveedor, códigos de barras de cada modelo, modelos y fotos
+    let web: ResultadoCargaFactura["web"] = null;
+    if (lectura.web) {
+      const conWeb = todos.flatMap((x) => {
+        const e = lectura.web![x.art.codigo];
+        return e?.estado === "ok" ? [{ ...x, a: e.a }] : [];
+      });
+      const noEncontrados = todos.filter((x) => lectura.web![x.art.codigo]?.estado !== "ok").map((x) => x.art.descripcion);
+      web = { encontrados: conWeb.length, noEncontrados, barras: 0, ocupados: 0, fotos: 0, fotosFallidas: 0 };
+      if (conWeb.length) {
+        setProgreso("Guardando los datos de Coronel…");
+        const r = await supabase.rpc("vincular_proveedor", {
+          p_proveedor: lectura.analisis.proveedor_id!,
+          p_items: conWeb.map((x) => ({ producto_id: x.id, codigo: x.a.codigo, barras: x.a.barras, modelos: x.a.modelos.map((m) => m.nombre) })),
+        });
+        if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los datos de Coronel: ${mensajeError(r.error)}`, "error");
+        else { web.barras = r.data.barras; web.ocupados = r.data.ocupados.length; }
+        // fotos: a los que no tienen ninguna (los nuevos, y los que ya estaban sin foto)
+        const sinFoto = new Set([...data.creados.map((c) => c.id), ...lectura.existentes.filter((f) => !f.item.producto.ruta_thumb).map((f) => f.item.producto.id)]);
+        const pedidos = fotosWeb ? conWeb.filter((x) => sinFoto.has(x.id) && x.a.fotos.length).map((x) => ({ producto_id: x.id, fotos: x.a.fotos })) : [];
+        if (pedidos.length) {
+          const f = await traerFotos(supabase, pedidos, (h, t) => setProgreso(`Trayendo fotos de Coronel: ${h} de ${t}…`));
+          web.fotos = f.fotos; web.fotosFallidas = f.fallidas;
+        }
+        setProgreso(null);
+      }
+    }
+
     setGuardando(false);
-    setHecho({ ...data, modelos, etiquetas: todos.map((x) => ({ id: x.id, cantidad: Math.max(1, Math.round(x.art.cantidad || 1)) })) });
+    setHecho({ ...data, modelos, web, etiquetas: todos.map((x) => ({ id: x.id, cantidad: Math.max(1, Math.round(x.art.cantidad || 1)) })) });
     setLectura(null);
     window.scrollTo({ top: 0 });
   }
@@ -279,6 +346,7 @@ export default function PaginaFactura() {
       {lectura && listas && (
         <>
           <Control lectura={lectura} />
+          {lectura.web && <ResumenWeb web={lectura.web} fotos={fotosWeb} setFotos={setFotosWeb} />}
 
           {parecidas.length > 0 && (
             <section className="space-y-2">
@@ -288,6 +356,7 @@ export default function PaginaFactura() {
                 {parecidas.map((f) => (
                   <li key={f.art.codigo} className="tarjeta space-y-2 p-3">
                     <Renglon art={f.art} />
+                    {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} />}
                     {f.item.parecidos.map((p) => (
                       <label key={p.id} className={`flex items-center gap-3 rounded-xl border p-2 ${typeof f.decision === "object" && f.decision.vincular === p.id ? "border-coral bg-coral/5" : "border-borde"}`}>
                         <input type="radio" name={`d-${f.art.codigo}`} checked={typeof f.decision === "object" && f.decision.vincular === p.id}
@@ -329,6 +398,7 @@ export default function PaginaFactura() {
                         onChange={(e) => cambiarNueva(f.art.codigo, { decision: e.target.checked ? "crear" : "saltar" })} aria-label={`Crear ${f.art.descripcion}`} />
                       <Renglon art={f.art} nombre={f.nombre} />
                     </label>
+                    {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} />}
                     {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} />}
                   </li>
                 ))}
@@ -339,7 +409,7 @@ export default function PaginaFactura() {
           {lectura.existentes.length > 0 && (
             <section className="space-y-2">
               <h2 className="font-semibold">Ya los tenemos ({lectura.existentes.length})</h2>
-              {lectura.existentes.some(cambioCosto) && (
+              {lectura.existentes.some((f) => cambioCosto(f, costoDe(lectura, f.art))) && (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" className="size-4" checked={tambienPrecio} onChange={(e) => setTambienPrecio(e.target.checked)} />
                   A los que les cambió el costo, ponerles también el precio sugerido
@@ -348,8 +418,10 @@ export default function PaginaFactura() {
               <ul className="tarjeta divide-y divide-borde" data-testid="factura-existentes">
                 {lectura.existentes.map((f) => {
                   const p = f.item.producto;
-                  const cambio = cambioCosto(f);
-                  const pct = p.costo ? Math.round(((f.art.costo - p.costo) / p.costo) * 100) : null;
+                  const costo = costoDe(lectura, f.art);
+                  const cambio = cambioCosto(f, costo);
+                  const pct = p.costo ? Math.round(((costo - p.costo) / p.costo) * 100) : null;
+                  const sugerido = lectura.sugeridos[f.art.codigo] ?? f.item.precio_sugerido;
                   return (
                     <li key={f.art.codigo} className="flex items-center gap-3 p-2.5">
                       <Miniatura ficha={p} />
@@ -363,14 +435,15 @@ export default function PaginaFactura() {
                           <label className="mt-1 flex items-center gap-2 text-xs">
                             <input type="checkbox" checked={f.actualizar} onChange={(e) => cambiarExiste(f.art.codigo, e.target.checked)} />
                             <span>
-                              Costo {p.costo === null ? "sin cargar" : moneda(p.costo)} → <strong>{moneda(f.art.costo)}</strong>
+                              Costo {p.costo === null ? "sin cargar" : moneda(p.costo)} → <strong>{moneda(costo)}</strong>
                               {pct !== null && pct !== 0 && <span className={pct > 0 ? "text-red-700" : "text-emerald-700"}> ({pct > 0 ? "+" : ""}{pct}%)</span>}
-                              {tambienPrecio && f.actualizar && f.item.precio_sugerido !== null && <> · precio {moneda(p.precio)} → <strong>{moneda(f.item.precio_sugerido)}</strong></>}
+                              {tambienPrecio && f.actualizar && sugerido !== null && <> · precio {moneda(p.precio)} → <strong>{moneda(sugerido)}</strong></>}
                             </span>
                           </label>
                         ) : (
-                          <p className="mt-1 text-xs text-suave">Mismo costo ({moneda(f.art.costo)})</p>
+                          <p className="mt-1 text-xs text-suave">Mismo costo ({moneda(costo)})</p>
                         )}
+                        {lectura.web && <div className="mt-1"><InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} /></div>}
                       </div>
                     </li>
                   );
@@ -383,7 +456,7 @@ export default function PaginaFactura() {
             {resumen.invalidos.length > 0 && <p className="text-xs text-red-700">Revisá {resumen.invalidos.length === 1 ? "un nombre o precio" : `${resumen.invalidos.length} nombres o precios`}.</p>}
             {resumen.sinDecidir > 0 && <p className="text-xs text-suave">{resumen.sinDecidir} para confirmar sin elegir (no se cargan).</p>}
             <button className="btn-primario w-full" disabled={!algo || guardando || resumen.invalidos.length > 0} onClick={cargar}>
-              {guardando ? "Cargando…" : algo ? `Cargar: ${[
+              {guardando ? (progreso ?? "Cargando…") : algo ? `Cargar: ${[
                 resumen.crear.length && `${resumen.crear.length} nuevos`,
                 resumen.vincular.length && `${resumen.vincular.length} con código`,
                 resumen.costos.length && `${resumen.costos.length} ${resumen.costos.length === 1 ? "costo" : "costos"}`,
@@ -394,6 +467,24 @@ export default function PaginaFactura() {
         </>
       )}
     </div>
+  );
+}
+
+/** Cuánto se encontró en la web del proveedor (mientras busca, avanza solo). */
+function ResumenWeb({ web, fotos, setFotos }: { web: Record<string, EstadoCoronel>; fotos: boolean; setFotos: (v: boolean) => void }) {
+  const e = Object.values(web);
+  const buscando = e.filter((x) => x.estado === "buscando").length;
+  const ok = e.filter((x) => x.estado === "ok").length;
+  const no = e.length - buscando - ok;
+  return (
+    <section className="tarjeta space-y-2 p-3 text-sm" data-testid="coronel-resumen">
+      <p className="font-medium">
+        {buscando ? `Buscando en la web de Coronel… ${e.length - buscando} de ${e.length}` : `Coronel: se encontraron ${ok} de ${e.length}`}
+        {!buscando && no > 0 && <span className="font-normal text-amber-800"> · {no} no {no === 1 ? "aparece" : "aparecen"} (se cargan con los datos de la factura)</span>}
+      </p>
+      <p className="text-xs text-suave">De la web se toman el costo de lista (sin el descuento de la oferta), los códigos de barras de cada modelo y los modelos; el artículo queda con Coronel como proveedor.</p>
+      <label className="flex items-center gap-2"><input type="checkbox" className="size-4" checked={fotos} onChange={(x) => setFotos(x.target.checked)} /> Traer las fotos de Coronel a los que no tienen foto</label>
+    </section>
   );
 }
 
@@ -497,9 +588,14 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
     <div className="space-y-4" data-testid="factura-lista">
       <h1 className="text-xl font-semibold">Factura cargada ✔</h1>
       <p className="tarjeta p-4 text-sm">
-        {hecho.creados.length > 0 && <>Se crearon <strong>{hecho.creados.length} artículos nuevos</strong>, ocultos hasta que les pongas foto y los publiques. </>}
+        {hecho.creados.length > 0 && <>Se crearon <strong>{hecho.creados.length} artículos nuevos</strong>, ocultos hasta que {hecho.web?.fotos ? "los revises" : "les pongas foto"} y los publiques. </>}
         {hecho.vinculados > 0 && <>{hecho.vinculados} ya cargados ahora tienen el código del proveedor. </>}
         {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}. </>}
+        {hecho.web && <>
+          De Coronel: se encontraron {hecho.web.encontrados}{hecho.web.barras ? `, se guardaron ${hecho.web.barras} códigos de barras` : ""}{hecho.web.fotos ? ` y ${hecho.web.fotos} fotos` : ""}.{" "}
+          {hecho.web.fotosFallidas > 0 && <>{hecho.web.fotosFallidas} {hecho.web.fotosFallidas === 1 ? "foto no se pudo" : "fotos no se pudieron"} traer. </>}
+          {hecho.web.ocupados > 0 && <>{hecho.web.ocupados} {hecho.web.ocupados === 1 ? "código de barras ya era" : "códigos de barras ya eran"} de otro artículo y no se tocaron. </>}
+        </>}
         {!!hecho.modelos && <>Se anotaron los modelos (columna «Adicional») en {hecho.modelos === 1 ? "1 artículo" : `${hecho.modelos} artículos`}. </>}
         {!!hecho.barras && <>{hecho.barras === 1 ? "Se guardó 1 código de barras" : `Se guardaron ${hecho.barras} códigos de barras`}: Consultar precio y Cobrar ya los reconocen.</>}
       </p>
@@ -508,9 +604,18 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
           <IconoEtiqueta className="size-5" /> Imprimir etiquetas de los que no tienen código de barras
         </Link>
       )}
+      {!!hecho.web?.noEncontrados.length && (
+        <section className="space-y-2" data-testid="coronel-no-encontrados">
+          <h2 className="font-semibold">No se encontraron en Coronel ({hecho.web.noEncontrados.length})</h2>
+          <p className="text-sm text-suave">Se cargaron con los datos de la factura, pero sin foto ni códigos de barras de la web (Coronel a veces oculta los que no tiene). Se pueden completar desde la ficha o con etiquetas.</p>
+          <ul className="tarjeta divide-y divide-borde text-sm">
+            {hecho.web.noEncontrados.map((n, k) => <li key={k} className="p-2.5">{n}</li>)}
+          </ul>
+        </section>
+      )}
       {hecho.creados.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">Para agregarles foto</h2>
+          <h2 className="font-semibold">{hecho.web?.fotos ? "Para revisar y publicar" : "Para agregarles foto"}</h2>
           <ul className="tarjeta divide-y divide-borde">
             {hecho.creados.map((c) => (
               <li key={c.id}>
