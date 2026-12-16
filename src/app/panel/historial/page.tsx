@@ -7,32 +7,9 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { fechaHora } from "@/lib/formato";
-import type { Json } from "@/lib/supabase/database.types";
+import { detalle, verbo, type Nombres } from "@/lib/historial";
 
 const POR_PAGINA = 50;
-const CAMPOS: Record<string, string> = {
-  nombre: "nombre", categoria_id: "categoría", marca_id: "marca", proveedor_id: "proveedor", precio: "precio",
-  precio_anterior: "precio anterior", mostrar_precio: "mostrar precio", en_oferta: "oferta", estado: "web",
-  disponibilidad: "stock", nuevo_hasta: "nuevo hasta", descripcion: "descripción", edad_desde_meses: "edad desde",
-  edad_hasta_meses: "edad hasta", costo: "costo", rol: "rol",
-};
-const VALORES: Record<string, string> = { publicado: "visible", borrador: "oculto", archivado: "archivado", true: "sí", false: "no", null: "—" };
-const verbo = { alta: "agregó", edicion: "cambió", baja: "eliminó" } as const;
-
-type Nombres = Record<string, Record<string, string>>;
-
-function detalle(tabla: string, accion: string, cambios: Json | null, nombres: Nombres): string {
-  if (accion !== "edicion" || !cambios || typeof cambios !== "object" || Array.isArray(cambios)) return "";
-  return Object.entries(cambios)
-    .filter(([k]) => CAMPOS[k] || tabla === "perfiles")
-    .map(([k, v]) => {
-      const c = v as { antes: Json; ahora: Json };
-      const f = (x: Json) => (x !== null && nombres[k]?.[String(x)]) || VALORES[String(x)] || String(x);
-      return `${CAMPOS[k] ?? k}: ${f(c.antes)} → ${f(c.ahora)}`;
-    })
-    .join(" · ");
-}
-
 export default function PaginaHistorial() {
   const [pag, setPag] = useState(1);
   const { perfil } = usePanel();

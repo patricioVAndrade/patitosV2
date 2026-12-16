@@ -274,5 +274,12 @@ test.describe("Panel", () => {
     const h = page.getByTestId("historial");
     await expect(h).toContainText("Pato");
     await expect(h).toContainText("stock: disponible → agotado");
+
+    // y en la ficha del artículo: cuándo se modificó y sus últimos cambios
+    await h.getByRole("link").first().click();
+    const c = page.getByTestId("cambios-articulo");
+    await expect(c).toContainText("Última modificación el");
+    await c.getByText(/Cambios de este artículo/).click();
+    await expect(c).toContainText("Pato");
   });
 });

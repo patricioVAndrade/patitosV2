@@ -14,6 +14,7 @@ import { Escaner } from "./Escaner";
 import { CompartirImagen } from "./CompartirImagen";
 import { AvisoRepetidos } from "./AvisoRepetidos";
 import { SelectorMarca } from "./SelectorMarca";
+import { CambiosArticulo } from "@/componentes/panel/CambiosArticulo";
 import { VisorFoto } from "./VisorFoto";
 import { IconoBasura, IconoCamara, IconoEscanear, IconoFlechaDer, IconoFlechaIzq, IconoFotos } from "@/componentes/ui/Iconos";
 
@@ -539,6 +540,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           )}
         </div>
       </details>
+
+      {p?.id && <CambiosArticulo productoId={p.id} creado={p.creado} actualizado={p.actualizado} />}
 
       {/* ACCIONES */}
       <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 flex gap-2 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
