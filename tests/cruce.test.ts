@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { agruparLista, type RenglonLista } from "@/lib/proveedores/coronel";
-import { cruzar, indexar, palabrasDe, parecido, type Nuestro } from "@/lib/proveedores/cruce";
+import { barrasQueFaltan, cruzar, indexar, palabrasDe, parecido, type Nuestro } from "@/lib/proveedores/cruce";
 import { distanciaHuellas } from "@/lib/imagenes";
 
 // Datos inventados con la forma de la lista de precios de Coronel (un renglón por modelo)
@@ -40,6 +40,8 @@ describe("cruce con nuestros artículos", () => {
     expect(c.cambios.map((x) => [x.p.sku, x.costo])).toEqual([["a", 2798]]);
     expect(c.iguales).toBe(1);
     expect(c.noEncontrados.map((x) => x.sku)).toEqual(["c"]);
+    expect(c.encontrados.map((x) => x.p.sku)).toEqual(["a", "b"]);
+    expect(barrasQueFaltan(nuestro({ codigos: ["JAC900001", "7790000000011"] }), LISTA[0]!)).toEqual(["7790000000028"]);
   });
 
   test("de Coronel encontrado por código de barras: se revisa el precio y se ofrece sumarle el código", () => {

@@ -106,6 +106,8 @@ export type Cruce = {
   cambios: CambioCosto[];
   /** de este proveedor, encontrados, mismo costo */
   iguales: number;
+  /** de este proveedor, encontrados (cambie o no el costo): para completarles los códigos de barras */
+  encontrados: { p: Nuestro; art: EnListaCoronel }[];
   /** de este proveedor con su código, pero no está en la lista (lo sacó u ocultó): no se actualiza */
   noEncontrados: Nuestro[];
   /** para vincular: seguros (código de barras, código o nombre idéntico) */
@@ -120,7 +122,7 @@ export type Cruce = {
 export const cambioCosto = (costo: number | null, nuevo: number) => costo === null || Math.abs(Number(costo) - nuevo) >= 1;
 
 export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
-  const c: Cruce = { cambios: [], iguales: 0, noEncontrados: [], seguros: [], probables: [], sinCoincidencia: 0 };
+  const c: Cruce = { cambios: [], iguales: 0, encontrados: [], noEncontrados: [], seguros: [], probables: [], sinCoincidencia: 0 };
   // los de la lista que ya son de un artículo nuestro (por código o por un cruce seguro) no se ofrecen para otro
   const usados = new Set(nuestros.flatMap((p) => p.codigos.filter((x) => ix.porCodigo.has(x))));
   const aBuscar: Nuestro[] = [];
@@ -128,6 +130,7 @@ export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
     if (p.del_proveedor) {
       const e = enLista(p, ix, false);
       if (e) {
+        c.encontrados.push({ p, art: e.art });
         if (e.art.precioLista && cambioCosto(p.costo, e.art.precioLista)) c.cambios.push({ p, art: e.art, costo: e.art.precioLista });
         else c.iguales++;
         // encontrado por código de barras: le falta el código del proveedor (se lo suma «Vincular»)
@@ -150,3 +153,6 @@ export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
   c.probables.sort((a, b) => b.candidatos[0]!.puntaje - a.candidatos[0]!.puntaje);
   return c;
 }
+
+/** Códigos de barras de la lista que al artículo le faltan (los de cada modelo). */
+export const barrasQueFaltan = (p: Nuestro, art: EnListaCoronel) => art.barras.filter((b) => !p.codigos.includes(b));

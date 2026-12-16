@@ -33,6 +33,7 @@ async function coronelFalso(route: Route) {
       ({ art_codtex: codtex, art_codnum: codnum, art_descri: descri, art_codbarra: barra, art_aliva: "21.0", art_preclista: `${precio}.0000` });
     const articulos = [
       fila("JAC", `9${n}`, `PERFUME DE PRUEBA ${n} 65CC`, 7000, b("01")),
+      fila("JAC", `9${n}`, `PERFUME DE PRUEBA ${n} 65CC`, 7000, b("05")), // otro modelo: su código de barras le falta
       fila("COR", `7${n}`, NOMBRE_IGUAL, 3100, b("04")),
       fila("COR", `8${n}`, `${NOMBRE_FOTO} GRANDE - 777`, 9900),
       ...Array.from({ length: 150 }, (_, k) => fila("REL", String(100000 + k), `RELLENO DE LISTA ${k} ZZ${k}`, 1000 + k)),
@@ -100,6 +101,7 @@ test.describe("Coronel: precios y vincular", () => {
     await expect(fila).toContainText("$ 7.000");
     await expect(fila).toContainText("+10%");
     await expect(precios.getByTestId("coronel-no-encontrados")).toBeVisible(); // los de muestra no están en la lista simulada
+    await expect(precios.getByTestId("coronel-barras")).toContainText("Sumar 2 códigos de barras de Coronel que faltan en 1 artículo");
     await precios.getByLabel("Ponerles también el precio de venta sugerido").check();
     await expect(fila).toContainText("$ 14.000");
     // sólo éste
@@ -107,7 +109,7 @@ test.describe("Coronel: precios y vincular", () => {
     await fila.getByRole("checkbox").check();
     page.once("dialog", (d) => d.accept());
     await precios.getByRole("button", { name: /^Actualizar 1 costo y precios/ }).click();
-    await expect(page.getByText(/Se actualizó el costo de 1 y el precio de 1/)).toBeVisible();
+    await expect(page.getByText(/Se actualizó el costo de 1 y el precio de 1; se sumaron 2 códigos de barras/)).toBeVisible();
     await expect(page.getByTestId("coronel-cambios").locator("li").filter({ hasText: `PERFUME DE PRUEBA ${n}` })).toHaveCount(0);
 
     // vincular: el de nombre idéntico es seguro; el parecido con la misma foto queda elegido
@@ -130,5 +132,9 @@ test.describe("Coronel: precios y vincular", () => {
     await page.getByLabel("Código").fill(b("04"));
     await page.getByRole("button", { name: "Ver" }).click();
     await expect(page.getByTestId("ficha-precio")).toContainText(NOMBRE_IGUAL);
+    // y el código de barras del otro modelo del perfume
+    await page.getByLabel("Código").fill(b("05"));
+    await page.getByRole("button", { name: "Ver" }).click();
+    await expect(page.getByTestId("ficha-precio")).toContainText(`PERFUME DE PRUEBA ${n}`);
   });
 });

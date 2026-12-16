@@ -7,9 +7,11 @@ import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, urlFoto } from "@/lib/formato";
 import { distanciaHuellas, huellaDeFoto } from "@/lib/imagenes";
 import { articuloCoronel, bajarFotoCoronel, deAPocos, marcaDeFabricante, listaCoronel, type ArticuloCoronel, type EnListaCoronel } from "@/lib/proveedores/coronel";
-import { cruzar, indexar, type Cruce, type Indice, type Nuestro, type Por } from "@/lib/proveedores/cruce";
+import { barrasQueFaltan, cruzar, indexar, type Cruce, type Indice, type Nuestro, type Por } from "@/lib/proveedores/cruce";
 import { esDeCoronel, traerFotos } from "@/componentes/panel/CoronelFactura";
 
+/** Un cambio de costo de más de esto (50%) viene destildado: suele ser otro artículo, otra unidad o un costo viejo. */
+const MUCHO = 0.5;
 /** Nombre casi idéntico: queda elegido (igual se puede cambiar a «Ninguno»). */
 const CASI_IGUAL = 0.9;
 /** Fotos a ≤ 18 bits de 256 se consideran la misma (igual que en «Verificar repetidos»). */
@@ -102,10 +104,18 @@ type Props = { datos: Datos; rehacer: (cambiar: (p: Nuestro) => Nuestro) => Prom
 
 const pct = (antes: number | null, despues: number) => (antes ? Math.round(((despues - antes) / antes) * 100) : null);
 
+const cambioGrande = (antes: number | null, despues: number) => antes !== null && antes > 0 && Math.abs(despues - antes) / antes > MUCHO;
+
 function Precios({ datos, rehacer, avisar }: Props) {
   const supabase = supabaseNavegador();
-  const { cambios, iguales, noEncontrados } = datos.cruce;
-  const [fuera, setFuera] = useState<Set<string>>(new Set());
+  const { cambios, iguales, noEncontrados, encontrados } = datos.cruce;
+  // los que cambiaron mucho vienen destildados: hay que mirarlos uno por uno
+  const grandes = useMemo(() => new Set(cambios.filter((c) => cambioGrande(c.p.costo, c.costo)).map((c) => c.p.id)), [cambios]);
+  const [fuera, setFuera] = useState<Set<string>>(() => new Set(grandes));
+  // códigos de barras de Coronel que les faltan a los encontrados (uno por modelo)
+  const faltan = useMemo(() => encontrados.map((e) => ({ ...e, barras: barrasQueFaltan(e.p, e.art) })).filter((x) => x.barras.length), [encontrados]);
+  const totalBarras = faltan.reduce((n, x) => n + x.barras.length, 0);
+  const [sumarBarras, setSumarBarras] = useState(true);
   const [tambienPrecio, setTambienPrecio] = useState(false);
   const [ver, setVer] = useState(50);
   const [guardando, setGuardando] = useState(false);
@@ -114,20 +124,42 @@ function Precios({ datos, rehacer, avisar }: Props) {
   const ordenados = useMemo(() => [...cambios].sort((a, b) => Math.abs(pct(b.p.costo, b.costo) ?? -1) - Math.abs(pct(a.p.costo, a.costo) ?? -1)), [cambios]);
   const total = cambios.length + iguales + noEncontrados.length;
 
+  const conBarras = sumarBarras ? faltan : [];
+
   async function actualizar() {
     const conPrecio = tambienPrecio ? elegidos.filter((c) => datos.sugeridos.get(c.p.id) != null).length : 0;
-    if (!window.confirm(`Se va a actualizar el costo de ${elegidos.length}${conPrecio ? ` y el precio de venta de ${conPrecio}` : ""}.\n\n¿Seguimos?`)) return;
+    const partes = [
+      elegidos.length && `actualizar el costo de ${elegidos.length}${conPrecio ? ` y el precio de venta de ${conPrecio}` : ""}`,
+      conBarras.length && `sumar ${totalBarras} códigos de barras a ${conBarras.length} artículos`,
+    ].filter(Boolean);
+    if (!window.confirm(`Se va a ${partes.join(" y ")}.\n\n¿Seguimos?`)) return;
     setGuardando(true);
     const items = elegidos.map((c) => ({ producto_id: c.p.id, costo: c.costo, precio: tambienPrecio ? datos.sugeridos.get(c.p.id) ?? null : null }));
-    const { data, error } = await supabase.rpc("actualizar_costos", { p_items: items });
+    const mensajes: string[] = [];
+    if (items.length) {
+      const { data, error } = await supabase.rpc("actualizar_costos", { p_items: items });
+      if (error) { setGuardando(false); return avisar(mensajeError(error), "error"); }
+      mensajes.push(`Se actualizó el costo de ${data.costos}${data.precios ? ` y el precio de ${data.precios}` : ""}`);
+    }
+    if (conBarras.length) {
+      const { data, error } = await supabase.rpc("vincular_proveedor", {
+        p_proveedor: datos.proveedorId,
+        p_items: conBarras.map((x) => ({ producto_id: x.p.id, codigo: x.art.codigo, barras: x.barras })),
+      });
+      if (error) avisar(`No se pudieron sumar los códigos de barras: ${mensajeError(error)}`, "error");
+      else {
+        mensajes.push(`se ${data.barras === 1 ? "sumó 1 código" : `sumaron ${data.barras} códigos`} de barras`);
+        if (data.ocupados.length) mensajes.push(`${data.ocupados.length} ya eran de otro artículo y no se tocaron`);
+      }
+    }
     setGuardando(false);
-    if (error) return avisar(mensajeError(error), "error");
-    avisar(`Listo ✔ Se actualizó el costo de ${data.costos}${data.precios ? ` y el precio de ${data.precios}` : ""}.`);
+    if (mensajes.length) avisar(`Listo ✔ ${mensajes.join("; ")}.`);
     const porId = new Map(items.map((i) => [i.producto_id, i]));
-    setFuera(new Set());
+    const barrasDe = new Map(conBarras.map((x) => [x.p.id, x.barras]));
     await rehacer((p) => {
       const i = porId.get(p.id);
-      return i ? { ...p, costo: i.costo, precio: i.precio ?? p.precio } : p;
+      const b = barrasDe.get(p.id) ?? [];
+      return i || b.length ? { ...p, costo: i?.costo ?? p.costo, precio: i?.precio ?? p.precio, codigos: [...p.codigos, ...b] } : p;
     });
   }
 
@@ -137,7 +169,15 @@ function Precios({ datos, rehacer, avisar }: Props) {
         De tus <strong>{total}</strong> artículos de Coronel: <strong>{cambios.length}</strong> {cambios.length === 1 ? "cambió" : "cambiaron"} de costo,{" "}
         {iguales} {iguales === 1 ? "sigue" : "siguen"} igual{noEncontrados.length > 0 && <>, <span className="text-amber-800">{noEncontrados.length} no se {noEncontrados.length === 1 ? "encontró" : "encontraron"}</span></>}.
         {datos.cruce.seguros.length + datos.cruce.probables.length > 0 && <> Los que no tienen proveedor están en «Vincular».</>}
+        {grandes.size > 0 && <> <strong className="text-amber-800">{grandes.size} cambiaron más de un 50%</strong>: vienen destildados para que los mires uno por uno (puede ser otro artículo, otra unidad —caja o unidad— o un costo viejo).</>}
       </p>
+
+      {totalBarras > 0 && (
+        <label className="tarjeta flex items-center gap-2 p-3 text-sm" data-testid="coronel-barras">
+          <input type="checkbox" className="size-4" checked={sumarBarras} onChange={(e) => setSumarBarras(e.target.checked)} />
+          <span>Sumar <strong>{totalBarras === 1 ? "1 código de barras" : `${totalBarras} códigos de barras`}</strong> de Coronel que {totalBarras === 1 ? "falta" : "faltan"} en {faltan.length === 1 ? "1 artículo" : `${faltan.length} artículos`} (uno por modelo, aunque el costo no haya cambiado)</span>
+        </label>
+      )}
 
       {cambios.length > 0 && (
         <>
@@ -162,7 +202,10 @@ function Precios({ datos, rehacer, avisar }: Props) {
                     <Miniatura ruta={c.p.thumb} />
                     <span className="min-w-0 flex-1 text-sm">
                       <Link href={`/panel/articulos/${c.p.id}`} className="line-clamp-2 leading-tight hover:underline">{c.p.nombre}</Link>
-                      <span className="block text-xs text-suave">{c.p.sku} · {c.art.codigo}{c.p.estado !== "publicado" ? " · oculto" : ""}</span>
+                      <span className="block text-xs text-suave">
+                        {c.p.sku} · {c.art.codigo}{c.p.estado !== "publicado" ? " · oculto" : ""}
+                        {grandes.has(c.p.id) && <> · <span className="font-medium text-amber-800">revisalo</span></>}
+                      </span>
                       <span className="block text-xs">
                         Costo {c.p.costo === null ? "sin cargar" : moneda(c.p.costo)} → <strong>{moneda(c.costo)}</strong>
                         {v !== null && v !== 0 && <span className={v > 0 ? "text-red-700" : "text-emerald-700"}> ({v > 0 ? "+" : ""}{v}%)</span>}
@@ -175,12 +218,18 @@ function Precios({ datos, rehacer, avisar }: Props) {
             })}
           </ul>
           {ordenados.length > ver && <button className="btn-claro w-full" onClick={() => setVer(ver + 100)}>Ver más ({ordenados.length - ver})</button>}
-          <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
-            <button className="btn-primario w-full" disabled={!elegidos.length || guardando} onClick={actualizar}>
-              {guardando ? "Guardando…" : elegidos.length ? `Actualizar ${elegidos.length} ${elegidos.length === 1 ? "costo" : "costos"}${tambienPrecio ? " y precios" : ""}` : "No hay nada elegido"}
-            </button>
-          </div>
         </>
+      )}
+
+      {(cambios.length > 0 || totalBarras > 0) && (
+        <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
+          <button className="btn-primario w-full" disabled={(!elegidos.length && !conBarras.length) || guardando} onClick={actualizar}>
+            {guardando ? "Guardando…" : elegidos.length || conBarras.length ? [
+              elegidos.length && `Actualizar ${elegidos.length} ${elegidos.length === 1 ? "costo" : "costos"}${tambienPrecio ? " y precios" : ""}`,
+              conBarras.length && `${elegidos.length ? "sumar" : "Sumar"} ${totalBarras === 1 ? "1 código" : `${totalBarras} códigos`} de barras`,
+            ].filter(Boolean).join(" · ") : "No hay nada elegido"}
+          </button>
+        </div>
       )}
 
       {noEncontrados.length > 0 && (
