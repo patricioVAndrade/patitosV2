@@ -251,9 +251,12 @@ export default function PaginaFactura() {
       ...lectura.existentes.filter((f) => !f.item.producto.marca || f.pisarMarca).map((f) => claveWeb(f.art.codigo)),
     ].filter((c): c is string => !!c && !!lectura.marcasWeb[c]));
     const aCrear = [...usadas].filter((c) => lectura.marcasWeb[c]!.usar === "crear");
+    // los nuevos que van a tener la foto de Coronel
+    const conFotoWeb = fotosWeb ? crear.filter((f) => { const e = lectura.web?.[f.art.codigo]; return e?.estado === "ok" && e.a.fotos.length > 0; }).length : 0;
     const partes = [
       aCrear.length && `crear ${aCrear.length === 1 ? "la marca" : "las marcas"} ${aCrear.map((c) => lectura.marcasWeb[c]!.nombre).join(", ")}`,
-      crear.length && `crear ${crear.length} artículos nuevos (ocultos, sin foto)`,
+      crear.length && `crear ${crear.length === 1 ? "1 artículo nuevo" : `${crear.length} artículos nuevos`} (ocultos hasta que los publiques; ${
+        conFotoWeb === 0 ? "sin foto" : conFotoWeb === crear.length ? "con la foto de Coronel" : `${conFotoWeb} con la foto de Coronel y ${crear.length - conFotoWeb} sin foto`})`,
       vincular.length && `sumarle el código a ${vincular.length} que ya estaban`,
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
       conBarras.length && `guardar el código de barras de ${conBarras.length} que ya estaban (a los que no lo tengan)`,
@@ -364,7 +367,7 @@ export default function PaginaFactura() {
         <h1 className="text-xl font-semibold">Cargar desde factura</h1>
         <p className="text-sm text-suave">
           Subí la foto o el PDF de la factura: se leen los renglones, se revisan acá y recién ahí se cargan. La foto la lee una IA y no se guarda.
-          Los artículos que ya tenemos se reconocen por su código; los nuevos se crean <strong>ocultos y sin foto</strong>, para que les agregues la foto y los publiques.
+          Los artículos que ya tenemos se reconocen por su código; los nuevos se crean <strong>ocultos</strong>, para que los revises (y les agregues la foto si no la tienen) antes de publicarlos. En las facturas de Coronel, la foto se trae de su web.
         </p>
       </div>
 
