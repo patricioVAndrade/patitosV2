@@ -7,7 +7,7 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { ESQUEMA_IA, PEDIDO_IA, jsonDeRespuesta, type HojaLeida } from "@/lib/facturas/foto";
 
 const MODELO = "@cf/qwen/qwen3.8-27b";
-const MAX_FOTOS = 4;
+const MAX_FOTOS = 8; // hasta 4 hojas; una hoja con muchos renglones puede llegar partida en dos
 const MAX_BYTES = 6 * 1024 * 1024;
 
 type Ai = { run(modelo: string, entrada: Record<string, unknown>): Promise<unknown> };
@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
     if (/neuron|limit|quota|429|4006/i.test(m)) {
       return NextResponse.json({ error: "Se terminó el cupo gratis de lectura de hoy. Se renueva a las 21 h (hora de Argentina)." }, { status: 429 });
     }
-    return NextResponse.json({ error: `La IA no pudo leer la foto (${m.slice(0, 160)}). Probá de nuevo o con otra foto.` }, { status: 502 });
+    // tardó demasiado (hoja con muchos renglones): el panel la vuelve a mandar partida en dos
+    const demorada = /timeout|timed out|3046|3007|408|tiempo/i.test(m);
+    return NextResponse.json({ error: `La IA no pudo leer la foto (${m.slice(0, 160)}). Probá de nuevo o con otra foto.`, demorada }, { status: 502 });
   }
 }

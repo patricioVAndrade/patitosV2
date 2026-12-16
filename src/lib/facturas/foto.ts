@@ -36,7 +36,7 @@ Devolvé SOLO un JSON con esta forma:
       "cantidad": cantidad (número),
       "precio_unitario": precio por unidad FINAL, ya con los descuentos (si hay columnas "P.Unit." y "P.U. Final", usá "P.U. Final"),
       "total": total del renglón (número),
-      "codigo_barras": código de barras (EAN, de 8 a 14 dígitos), sólo los dígitos. Puede venir en una columna propia o dentro de la descripción, por ejemplo "… - C.Barra: 7798435050662" o "EAN 7790774424104". Si no figura, null
+      "codigo_barras": código de barras (EAN, de 8 a 14 dígitos) SÓLO si viene en una columna propia, sólo los dígitos. Si viene escrito dentro de la descripción (por ejemplo "… - C.Barra: 7798435050662"), dejalo en la descripción tal cual y acá poné null. Si no figura, null
     }
   ],
   "total_factura": total final impreso al pie, o null si no se ve
@@ -189,5 +189,39 @@ export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<s
     avisos,
     barras,
     dudosos,
+  };
+}
+
+/** La foto de una hoja partida en dos (arriba y abajo, con una franja en común): se juntan los renglones. */
+export const PARTE_ARRIBA = 0.56;
+export const PARTE_ABAJO = 0.44; // desde dónde empieza la de abajo (la franja 44%–56% sale en las dos)
+
+const claveRenglon = (x: NonNullable<HojaLeida["renglones"]>[number]) =>
+  [(x.codigo ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""), (x.adicional ?? "").trim().toUpperCase()].join("|");
+/** Qué tan completo vino un renglón (en la franja en común, uno de los dos puede estar cortado). */
+const completo = (x: NonNullable<HojaLeida["renglones"]>[number]) =>
+  [x.codigo, x.cantidad, x.precio_unitario, x.total].filter((v) => v !== null && v !== undefined && v !== "").length * 1000 + (x.descripcion ?? "").length;
+
+/**
+ * Junta lo leído de las dos mitades de una hoja: los renglones de la franja en común salen en las dos,
+ * así que se busca la mayor coincidencia entre el final de la de arriba y el principio de la de abajo
+ * (por código y modelo) y de cada par repetido queda el que vino más completo.
+ */
+export function unirMitades(arriba: HojaLeida, abajo: HojaLeida): HojaLeida {
+  const a = arriba.renglones ?? [];
+  const b = abajo.renglones ?? [];
+  let k = 0;
+  for (let n = Math.min(a.length, b.length, 10); n > 0; n--) {
+    if (a.slice(-n).every((x, i) => claveRenglon(x) === claveRenglon(b[i]!))) { k = n; break; }
+  }
+  const comunes = Array.from({ length: k }, (_, i) => {
+    const x = a[a.length - k + i]!, y = b[i]!;
+    return completo(y) > completo(x) ? y : x;
+  });
+  return {
+    proveedor: arriba.proveedor ?? abajo.proveedor ?? null,
+    numero: arriba.numero ?? abajo.numero ?? null,
+    renglones: [...a.slice(0, a.length - k), ...comunes, ...b.slice(k)],
+    total_factura: abajo.total_factura ?? arriba.total_factura ?? null,
   };
 }

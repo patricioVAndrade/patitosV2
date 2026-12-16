@@ -108,6 +108,26 @@ test.describe("Panel: cargar desde factura", () => {
     expect(hojas).toBeGreaterThan(0);
   });
 
+  test("foto con muchos renglones: si la IA tarda demasiado, se lee en dos partes y se junta", async ({ page }) => {
+    const pedidos: string[][] = [];
+    const r = (k: number) => ({ codigo: `PAR${n}${k}`, descripcion: `ARTICULO PARTIDO ${k}`, cantidad: 1, precio_unitario: 100, total: 100 });
+    await page.route("**/panel/factura/leer", async (ruta) => {
+      const nombres = ruta.request().postDataBuffer()?.toString("latin1").match(/filename="([^"]+)"/g) ?? [];
+      pedidos.push(nombres);
+      if (nombres.length === 1) return ruta.fulfill({ status: 502, json: { error: "La IA no pudo leer la foto (3046: Request timeout).", demorada: true } });
+      await ruta.fulfill({ json: { hojas: [
+        { proveedor: "Empresa Partida SRL", numero: `P-${n}`, renglones: [r(1), r(2), r(3), r(4)], total_factura: null },
+        { renglones: [r(3), r(4), r(5), r(6)], total_factura: 600 },
+      ] } });
+    });
+    await entrarComoAdmin(page);
+    await page.goto(enPanel("/panel/factura"));
+    await page.getByTestId("fotos-factura").setInputFiles(FOTO);
+    await expect(page.getByTestId("factura-proveedor")).toContainText("Se leyeron 6 renglones", { timeout: 30_000 });
+    expect(pedidos.map((x) => x.length)).toEqual([1, 2]); // primero entera; después, arriba y abajo
+    expect(pedidos[1]!.join(" ")).toMatch(/arriba-.*abajo-/);
+  });
+
   test("foto: la IA lee los renglones, se elige el proveedor, se controla y guarda los códigos de barras", async ({ page }) => {
     // La IA corre en Cloudflare: acá se simula su respuesta (con datos inventados)
     const barras = ean(`779${n}000`.slice(0, 12));

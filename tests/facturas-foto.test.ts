@@ -138,3 +138,21 @@ test("códigos de barras mal leídos de la foto: no cierran con el verificador y
   expect(f.barras).toEqual({ JAC274597: "7798435050105" });
   expect(f.dudosos).toEqual([{ codigo: "JAC284427", descripcion: "PERFUME DE PRUEBA 50CC", leido: "7798435050663" }]);
 });
+
+test("hoja partida en dos: se juntan las mitades sin repetir los renglones de la franja en común", async () => {
+  const { unirMitades } = await import("@/lib/facturas/foto");
+  const r = (codigo: string, extra: Record<string, unknown> = {}) => ({ codigo, descripcion: `ARTICULO ${codigo}`, cantidad: 1, precio_unitario: 100, total: 100, ...extra });
+  const unida = unirMitades(
+    { proveedor: "Coronel", numero: "0005-1", renglones: [r("A1"), r("A2"), r("A3"), r("A4", { total: null, descripcion: "ARTI" })], total_factura: null },
+    { proveedor: null, renglones: [r("A3"), r("A4"), r("A5")], total_factura: 500 },
+  );
+  expect(unida.renglones!.map((x) => x.codigo)).toEqual(["A1", "A2", "A3", "A4", "A5"]);
+  expect(unida.renglones![3]!.total).toBe(100); // del par repetido queda el completo
+  expect([unida.proveedor, unida.numero, unida.total_factura]).toEqual(["Coronel", "0005-1", 500]);
+  // mismo código con distinto modelo («Adicional») no es repetido
+  const modelos = unirMitades(
+    { renglones: [r("JAC1", { adicional: "RAPUNZEL" }), r("JAC1", { adicional: "BELLA" })] },
+    { renglones: [r("JAC1", { adicional: "BELLA" }), r("JAC1", { adicional: "CENICIENTA" })] },
+  );
+  expect(modelos.renglones!.map((x) => x.adicional)).toEqual(["RAPUNZEL", "BELLA", "CENICIENTA"]);
+});

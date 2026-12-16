@@ -7,7 +7,7 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
 import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
-import { facturaDeFotos, type Dudoso, type HojaLeida } from "@/lib/facturas/foto";
+import { facturaDeFotos, PARTE_ABAJO, PARTE_ARRIBA, unirMitades, type Dudoso, type HojaLeida } from "@/lib/facturas/foto";
 import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { buscarTodos, esDeCoronel, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
@@ -41,16 +41,31 @@ type Lectura = {
 /** Factura leída de fotos, esperando que se elija el proveedor. */
 type DeFotos = { factura: Factura; barras: Record<string, string>; dudosos: Dudoso[]; archivo: string; proveedor: string; otro: string };
 
-/** Achica la foto para mandarla a leer: suficiente para la letra chica, liviana para el celular. */
-async function reducirParaLeer(archivo: File): Promise<Blob> {
+/**
+ * Achica la foto para mandarla a leer: suficiente para la letra chica, liviana para el celular.
+ * Con `desde`/`hasta` (0 a 1) manda sólo esa franja de arriba a abajo (para partir una hoja en dos).
+ */
+async function reducirParaLeer(archivo: File, desde = 0, hasta = 1): Promise<Blob> {
   const img = await createImageBitmap(archivo, { imageOrientation: "from-image" });
-  const escala = Math.min(1, 2200 / Math.max(img.width, img.height));
+  const y = Math.round(img.height * desde);
+  const alto = Math.round(img.height * hasta) - y;
+  const escala = Math.min(1, 2200 / Math.max(img.width, alto));
   const lienzo = document.createElement("canvas");
   lienzo.width = Math.round(img.width * escala);
-  lienzo.height = Math.round(img.height * escala);
-  lienzo.getContext("2d")!.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+  lienzo.height = Math.round(alto * escala);
+  lienzo.getContext("2d")!.drawImage(img, 0, y, img.width, alto, 0, 0, lienzo.width, lienzo.height);
   img.close();
   return await new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo preparar la foto"))), "image/jpeg", 0.88));
+}
+
+/** Manda fotos a leer a la IA. `demorada`: tardó demasiado (conviene partirla). */
+async function pedirLectura(fotos: { blob: Blob; nombre: string }[]): Promise<{ hojas: HojaLeida[] } | { error: string; demorada: boolean }> {
+  const datos = new FormData();
+  for (const f of fotos) datos.append("fotos", f.blob, f.nombre);
+  const r = await fetch("/panel/factura/leer", { method: "POST", body: datos });
+  const json = (await r.json().catch(() => ({}))) as { hojas?: HojaLeida[]; error?: string; demorada?: boolean };
+  if (r.ok && json.hojas) return { hojas: json.hojas };
+  return { error: json.error ?? "No se pudo leer la foto. Probá de nuevo.", demorada: !!json.demorada };
 }
 
 /** El proveedor que leyó la IA, si se parece a uno que ya tenemos. */
@@ -74,6 +89,7 @@ export default function PaginaFactura() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [leyendo, setLeyendo] = useState(false);
+  const [avisoLectura, setAvisoLectura] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lectura, setLectura] = useState<Lectura | null>(null);
   const [tambienPrecio, setTambienPrecio] = useState(false);
@@ -119,12 +135,24 @@ export default function PaginaFactura() {
     setError(null); setLectura(null); setHecho(null); setDeFotos(null); setLeyendo(true);
     try {
       if (archivos.length > 4) throw new FacturaIlegible("Hasta 4 fotos por factura (una por hoja).");
-      const datos = new FormData();
-      for (const a of archivos) datos.append("fotos", await reducirParaLeer(a), a.name.replace(/\.\w+$/, "") + ".jpg");
-      const r = await fetch("/panel/factura/leer", { method: "POST", body: datos });
-      const json = (await r.json().catch(() => ({}))) as { hojas?: HojaLeida[]; error?: string };
-      if (!r.ok || !json.hojas) throw new FacturaIlegible(json.error ?? "No se pudo leer la foto. Probá de nuevo.");
-      const { barras, dudosos, ...factura } = facturaDeFotos(json.hojas);
+      // de a una hoja; si una tarda demasiado (muchos renglones), se lee partida en dos y se junta
+      const hojas: HojaLeida[] = [];
+      for (const [i, a] of archivos.entries()) {
+        const nombreFoto = a.name.replace(/\.\w+$/, "") + ".jpg";
+        if (archivos.length > 1) setAvisoLectura(`Leyendo la hoja ${i + 1} de ${archivos.length}…`);
+        let r = await pedirLectura([{ blob: await reducirParaLeer(a), nombre: nombreFoto }]);
+        if ("error" in r && r.demorada) {
+          setAvisoLectura(`La hoja${archivos.length > 1 ? ` ${i + 1}` : ""} tiene muchos renglones: la leo en dos partes…`);
+          r = await pedirLectura([
+            { blob: await reducirParaLeer(a, 0, PARTE_ARRIBA), nombre: `arriba-${nombreFoto}` },
+            { blob: await reducirParaLeer(a, PARTE_ABAJO, 1), nombre: `abajo-${nombreFoto}` },
+          ]);
+          if (!("error" in r)) r = { hojas: [unirMitades(r.hojas[0]!, r.hojas[1]!)] };
+        }
+        if ("error" in r) throw new FacturaIlegible(archivos.length > 1 ? `Hoja ${i + 1}: ${r.error}` : r.error);
+        hojas.push(...r.hojas);
+      }
+      const { barras, dudosos, ...factura } = facturaDeFotos(hojas);
       if (!factura.renglones.length) throw new FacturaIlegible(factura.avisos[0] ?? "No se pudo leer ningún renglón.");
       const archivo = nombre ?? (archivos.length === 1 ? archivos[0]!.name : `${archivos.length} fotos`);
       setDeFotos({ factura, barras, dudosos, archivo, proveedor: proveedorParecido(factura.proveedor, listas?.proveedores ?? []), otro: "" });
@@ -132,6 +160,7 @@ export default function PaginaFactura() {
       setError(e instanceof FacturaIlegible ? e.message : `No pude leer la factura: ${mensajeError(e)}`);
     } finally {
       setLeyendo(false);
+      setAvisoLectura(null);
     }
   }
 
@@ -387,7 +416,7 @@ export default function PaginaFactura() {
       </div>
 
       {leyendo ? (
-        <p className="tarjeta animate-pulse p-5 text-center font-medium" role="status">Leyendo la factura… (con fotos tarda hasta un minuto)</p>
+        <p className="tarjeta animate-pulse p-5 text-center font-medium" role="status">{avisoLectura ?? "Leyendo la factura…"} (con fotos tarda hasta un minuto por hoja)</p>
       ) : (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="tarjeta flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center hover:border-coral">
