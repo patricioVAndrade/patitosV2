@@ -14,8 +14,8 @@ import { esDeCoronel, traerFotos } from "@/componentes/panel/CoronelFactura";
 const MUCHO = 0.5;
 /** Nombre casi idéntico: queda elegido (igual se puede cambiar a «Ninguno»). */
 const CASI_IGUAL = 0.9;
-/** Fotos a ≤ 18 bits de 256 se consideran la misma (igual que en «Verificar repetidos»). */
-const MISMA_FOTO = 18;
+/** Fotos a ≤ 8 bits de 256 se consideran la misma (las fotos distintas con fondo blanco quedan a 7–18). */
+const MISMA_FOTO = 8;
 const POR: Record<Por, string> = { codigo: "por su código", barras: "por el código de barras", nombre: "mismo nombre" };
 
 type Datos = { proveedorId: number; ix: Indice; nuestros: Nuestro[]; cruce: Cruce; fecha: Date; sugeridos: Map<string, number | null>; /** cambia en cada cruce: las listas vuelven a empezar */ vez: number };

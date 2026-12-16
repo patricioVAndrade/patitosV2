@@ -27,7 +27,9 @@ export async function GET(req: NextRequest) {
   // Su servidor de fotos también responde sin cifrar en el mismo puerto (el navegador las carga de las dos
   // formas). Si por https no se puede (p. ej. el certificado no le sirve al servidor de Cloudflare), se
   // prueba así: son fotos públicas de productos, y igual se controla que sea una imagen y su tamaño.
-  const pedir = (u: URL) => fetch(u, { headers: { "User-Agent": "PatitosBebe/1.0 (panel interno)" }, redirect: "error", signal: AbortSignal.timeout(15_000) });
+  // redirect «manual»: si el servidor manda a otro lado, no se sigue (queda como respuesta 3xx y se descarta
+  // abajo). En Cloudflare «error» no se puede usar sin otra opción de compatibilidad.
+  const pedir = (u: URL) => fetch(u, { headers: { "User-Agent": "PatitosBebe/1.0 (panel interno)" }, redirect: "manual", signal: AbortSignal.timeout(15_000) });
   let r: Response;
   try {
     r = await pedir(url);
