@@ -98,6 +98,16 @@ test.describe("Factura de Coronel con la web del proveedor", () => {
     await expect(page.getByLabel("Precio Costo (no se publica)")).toHaveValue("6380");
     await expect(page.getByLabel("Precio Venta")).toHaveValue("12800");
     await expect(page.getByRole("button", { name: /Ver la foto/ })).toHaveCount(2);
+    // las fotos de Coronel se ofrecen para copiar y pegar (el servidor de Coronel no deja bajarlas solas)
+    await page.getByRole("button", { name: /Ver las fotos de Coronel \(2\)/ }).click();
+    await expect(page.getByTestId("fotos-coronel")).toContainText(`Fotos de Coronel (JAC9${n})`);
+    // pegar una foto copiada (Ctrl+V) la agrega como cualquier otra
+    await page.evaluate((b64) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], "copiada.jpg", { type: "image/jpeg" }));
+      window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt }));
+    }, readFileSync(FOTO).toString("base64"));
+    await expect(page.getByRole("button", { name: /Ver la foto/ })).toHaveCount(3);
     await expect(page.getByLabel("Marca")).toHaveValue(new RegExp(`MARCA PRUEBA ${n}`, "i"));
 
     // Consultar precio lo encuentra por el código de barras de un modelo

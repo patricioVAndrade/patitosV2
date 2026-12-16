@@ -17,6 +17,7 @@ import { SelectorMarca } from "./SelectorMarca";
 import { CambiosArticulo } from "@/componentes/panel/CambiosArticulo";
 import { VisorFoto } from "./VisorFoto";
 import { IconoBasura, IconoCamara, IconoEscanear, IconoFlechaDer, IconoFlechaIzq, IconoFotos } from "@/componentes/ui/Iconos";
+import { FotosCoronel } from "@/componentes/panel/FotosCoronel";
 
 type CodigoEd = { codigo: string; tipo: TipoCodigo; proveedor_id: number | null };
 type FotoEd = { clave: string; existente?: FotoSubida; nueva?: FotoComprimida };
@@ -137,7 +138,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     setSugerencias([]);
   }
 
-  async function agregarFotos(lista: FileList | null) {
+  async function agregarFotos(lista: FileList | File[] | null) {
     if (!lista?.length) return;
     const archivos = Array.from(lista).slice(0, 8);
     setComprimiendo((n) => n + archivos.length);
@@ -150,6 +151,34 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       } finally {
         setComprimiendo((n) => n - 1);
       }
+    }
+  }
+
+  // Pegar una foto copiada (Ctrl+V en cualquier parte del editor): p. ej. «Copiar imagen» de la web del proveedor
+  useEffect(() => {
+    function alPegar(e: ClipboardEvent) {
+      const archivos = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+      if (!archivos.length) return; // texto: que se pegue normal
+      e.preventDefault();
+      void agregarFotos(archivos);
+    }
+    window.addEventListener("paste", alPegar);
+    return () => window.removeEventListener("paste", alPegar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function pegarFoto() {
+    try {
+      const items = await navigator.clipboard.read();
+      const archivos: File[] = [];
+      for (const it of items) {
+        const tipo = it.types.find((t) => t.startsWith("image/"));
+        if (tipo) archivos.push(new File([await it.getType(tipo)], `pegada.${tipo.split("/")[1]}`, { type: tipo }));
+      }
+      if (!archivos.length) return avisar("No hay ninguna foto copiada. Hacé clic derecho en la foto → «Copiar imagen».", "error");
+      await agregarFotos(archivos);
+    } catch {
+      avisar("No se pudo leer lo copiado. Probá con Ctrl+V (o dale permiso al navegador para pegar).", "error");
     }
   }
 
@@ -348,6 +377,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
             <div className="col-span-3 grid place-items-center rounded-xl border border-dashed border-borde py-8 text-sm text-suave sm:col-span-4">Sin fotos todavía</div>
           )}
         </div>
+        <FotosCoronel codigos={codigos.map((c) => c.codigo)} abierto={fotos.length === 0} />
         <div className="mt-3 grid grid-cols-2 gap-2">
           <label className="btn-primario cursor-pointer py-3">
             <IconoCamara /> Sacar foto
@@ -357,6 +387,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
             <IconoFotos /> Galería
             <input type="file" accept="image/*" multiple hidden data-testid="input-galeria" onChange={(e) => { agregarFotos(e.target.files); e.target.value = ""; }} />
           </label>
+          <button type="button" className="btn-claro col-span-2 py-2 text-sm" onClick={pegarFoto}>Pegar foto copiada (o Ctrl+V)</button>
         </div>
       </section>
 

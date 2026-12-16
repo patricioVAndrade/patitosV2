@@ -380,7 +380,7 @@ export default function PaginaFactura() {
         if (pedidos.length) {
           const f = await traerFotos(supabase, pedidos, (h, t) => setProgreso(`Trayendo fotos de Coronel: ${h} de ${t}…`));
           web.fotos = f.fotos; web.fotosFallidas = f.fallidas;
-          if (f.motivo) avisar(`No se pudieron traer ${f.fallidas === 1 ? "1 foto" : `${f.fallidas} fotos`} de Coronel: ${f.motivo}`, "error");
+          if (f.motivo) console.warn("fotos de Coronel:", f.motivo);
         }
         setProgreso(null);
       }
@@ -772,7 +772,7 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
         {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}. </>}
         {hecho.web && <>
           De Coronel: se encontraron {hecho.web.encontrados}{hecho.web.barras ? `, se guardaron ${hecho.web.barras} códigos de barras` : ""}{hecho.web.fotos ? ` y ${hecho.web.fotos} fotos` : ""}.{" "}
-          {hecho.web.fotosFallidas > 0 && <>{hecho.web.fotosFallidas} {hecho.web.fotosFallidas === 1 ? "foto no se pudo" : "fotos no se pudieron"} traer. </>}
+          {hecho.web.fotosFallidas > 0 && <>{hecho.web.fotosFallidas === 1 ? "1 foto no se pudo" : `${hecho.web.fotosFallidas} fotos no se pudieron`} traer sola{hecho.web.fotosFallidas === 1 ? "" : "s"} (el servidor de fotos de Coronel no lo permite): en cada artículo aparecen sus «Fotos de Coronel» para copiarlas y pegarlas. </>}
           {hecho.web.marcas > 0 && <>Se puso la marca a {hecho.web.marcas === 1 ? "1 artículo" : `${hecho.web.marcas} artículos`}{hecho.web.marcasNuevas.length ? ` (marcas nuevas: ${hecho.web.marcasNuevas.join(", ")})` : ""}. </>}
           {hecho.web.ocupados > 0 && <>{hecho.web.ocupados} {hecho.web.ocupados === 1 ? "código de barras ya era" : "códigos de barras ya eran"} de otro artículo y no se tocaron. </>}
         </>}
