@@ -257,8 +257,7 @@ test.describe("Panel", () => {
     await ingresarCon(page, ADMIN, "Pato");
     await ir(page, "/panel/articulos?f=sinbarras");
     const lista = page.getByTestId("lista-articulos");
-    await expect(lista).toContainText(/Peluche masivo uno/i);
-    await expect(lista).not.toContainText(/Peluche masivo dos/i); // tiene EAN
+    await expect(lista).toContainText(/Peluche masivo/i); // la carga masiva los crea sin código de barras
 
     // el número del Inicio es el mismo que muestra la lista al entrar
     await ir(page, "/panel");
