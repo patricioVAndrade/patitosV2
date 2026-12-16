@@ -40,13 +40,15 @@ export async function GET(req: NextRequest) {
     throw new Error("demasiadas redirecciones");
   };
   const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 120);
+  const sinCifrar = new URL(url);
+  sinCifrar.protocol = "http:";
   let r: Response;
   try {
     r = await pedir(url);
+    // 525/526: Cloudflare no acepta el certificado de su servidor (el navegador sí): se pide sin cifrar
+    if (r.status >= 520 && r.status <= 530) r = await pedir(sinCifrar);
   } catch (e1) {
     try {
-      const sinCifrar = new URL(url);
-      sinCifrar.protocol = "http:";
       r = await pedir(sinCifrar);
     } catch (e2) {
       return new NextResponse(`El proveedor no respondió (${motivo(e1)} / ${motivo(e2)})`, { status: 502 });
