@@ -117,6 +117,56 @@ export async function buscarCoronel(texto: string, cantidad = 12, opciones?: { s
   return agruparCoronel(filas).slice(0, cantidad);
 }
 
+/** Un renglón de la lista de precios completa (uno por modelo). */
+export type RenglonLista = {
+  art_codtex: string; art_codnum: string; art_descri: string;
+  art_codbarra?: string | null; art_preclista?: number | string | null;
+};
+
+/** Un artículo de la lista completa: sin fotos ni modelos (esos vienen con articuloCoronel). */
+export type EnListaCoronel = { codigo: string; nombre: string; precioLista: number | null; barras: string[] };
+
+/** Junta los renglones de la lista (uno por modelo) en un artículo con todos sus códigos de barras. */
+export function agruparLista(renglones: RenglonLista[]): EnListaCoronel[] {
+  const porCodigo = new Map<string, EnListaCoronel>();
+  for (const r of renglones) {
+    const codigo = `${r.art_codtex ?? ""}${r.art_codnum ?? ""}`.toUpperCase().replace(/\s+/g, "");
+    if (!codigo) continue;
+    let a = porCodigo.get(codigo);
+    if (!a) {
+      a = { codigo, nombre: (r.art_descri ?? "").replace(/\s+/g, " ").trim(), precioLista: numero(r.art_preclista), barras: [] };
+      porCodigo.set(codigo, a);
+    }
+    // sin código de barras, Coronel repite su código («AHC243677»): sólo valen los números
+    const barras = (r.art_codbarra ?? "").trim();
+    if (/^\d{8,14}$/.test(barras) && !a.barras.includes(barras)) a.barras.push(barras);
+  }
+  return [...porCodigo.values()];
+}
+
+/**
+ * La lista de precios completa de Coronel (la de «Lista de Precios» de su panel de clientes), de una vez:
+ * unos 18.000 artículos, menos de un segundo. Precio de lista, sin el descuento de las ofertas.
+ */
+export async function listaCoronel(opciones?: { signal?: AbortSignal }): Promise<EnListaCoronel[]> {
+  const CANT = 30000;
+  const renglones: RenglonLista[] = [];
+  for (let pagina = 1; pagina <= 5; pagina++) {
+    const params = new URLSearchParams({
+      T: "", PMIN: "0", PMAX: "1000000000", PAGE: String(pagina), CANT: String(CANT), ORD: "ASC",
+      TIPOCLIENTE: "2", CliCod: CORONEL.cliente, BanderaVen: "0", cli_categoria: "2",
+    });
+    const r = await fetch(`${CORONEL.api}/listaDePrecio?${params}`, { signal: opciones?.signal, cache: "no-store" });
+    if (!r.ok) throw new Error(`Coronel respondió ${r.status}`);
+    const j = (await r.json()) as { total?: number; articulos?: RenglonLista[] };
+    const filas = Array.isArray(j.articulos) ? j.articulos : [];
+    renglones.push(...filas);
+    if (filas.length < CANT || renglones.length >= (j.total ?? 0)) break;
+  }
+  if (renglones.length < 100) throw new Error("Coronel devolvió una lista vacía o incompleta. Probá de nuevo más tarde.");
+  return agruparLista(renglones);
+}
+
 /** Baja una foto de Coronel a través de nuestro servidor (para poder comprimirla y marcarla). */
 export async function bajarFotoCoronel(url: string): Promise<Blob> {
   const r = await fetch(`/panel/proveedor/foto?url=${encodeURIComponent(url)}`);

@@ -195,6 +195,9 @@ export type Database = {
       cambiar_productos: { Args: { p_ids: string[]; p_cambios: Json }; Returns: number };
       vincular_proveedor: { Args: { p_proveedor: number; p_items: Json }; Returns: { vinculados: number; barras: number; marcas: number; ocupados: { codigo: string; producto_id: string; de: { id: string; sku: string; nombre: string } }[] } };
       crear_marcas: { Args: { p_nombres: string[] }; Returns: number[] };
+      articulos_para_proveedor: { Args: { p_proveedor: number }; Returns: import("@/lib/proveedores/cruce").Nuestro[] };
+      actualizar_costos: { Args: { p_items: Json }; Returns: { costos: number; precios: number } };
+      precios_sugeridos: { Args: { p_costos: number[] }; Returns: (number | null)[] };
       codigos_etiqueta: { Args: { p_productos: string[] }; Returns: { producto_id: string; codigo: string; nuevo: boolean }[] };
       agregar_variantes: { Args: { p_items: Json }; Returns: number };
       resumen_panel: {

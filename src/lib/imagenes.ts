@@ -189,6 +189,24 @@ export async function comprimirFoto(file: File | Blob): Promise<FotoComprimida> 
   return { thumb: t.blob, full: f.blob, fullMarca, ancho: f.w, alto: f.h, previa: URL.createObjectURL(t.blob), pesoOriginal: file.size, huella: huellaDe(t.canvas) };
 }
 
+/** Huella de una foto tal como quedaría guardada (mismo recorte y tamaño que la miniatura), sin subirla. */
+export async function huellaDeFoto(file: File | Blob): Promise<string> {
+  const fuente = await abrir(file);
+  const t = await generar(fuente, calcularRecorte(fuente), TAMANIOS.thumb.lado, TAMANIOS.thumb.calidad);
+  if ("close" in fuente) fuente.close();
+  return huellaDe(t.canvas);
+}
+
+/** Bits distintos entre dos huellas (64 hex, o 256 «0/1» como las devuelve la base). 256 si alguna no sirve. */
+export function distanciaHuellas(a: string, b: string): number {
+  const bits = (h: string) => (/^[01]{256}$/.test(h) ? h : /^[0-9a-f]{64}$/i.test(h) ? [...h].map((c) => parseInt(c, 16).toString(2).padStart(4, "0")).join("") : null);
+  const x = bits(a), y = bits(b);
+  if (!x || !y || !x.includes("1") || !y.includes("1")) return 256;
+  let d = 0;
+  for (let i = 0; i < 256; i++) if (x[i] !== y[i]) d++;
+  return d;
+}
+
 /** ¿La foto grande ya tiene la marca de agua? (las que la llevan terminan en «-m.webp»). */
 export const tieneMarca = (ruta: string) => /-m\.(webp|jpg)$/.test(ruta);
 /** Ruta de la versión con marca de una foto vieja: «x.webp» → «x-m.webp». */

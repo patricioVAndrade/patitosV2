@@ -11,6 +11,7 @@ export function herramientasPanel(perfil: Perfil) {
   return [
     { href: "/panel/masiva", texto: "Carga Masiva", Icono: IconoFotos, detalle: "Subir muchas fotos juntas y cargarlas de a una" },
     { href: "/panel/factura", texto: "Cargar desde factura", Icono: IconoFactura, detalle: "Los artículos de un pedido, desde la foto o el PDF" },
+    { href: "/panel/coronel", texto: "Coronel: precios y vincular", Icono: IconoAjustePrecio, detalle: "Revisar costos con su lista y asignar los que son de Coronel" },
     { href: "/panel/etiquetas", texto: "Etiquetas con código", Icono: IconoEtiqueta, detalle: "Código de barras para los que no traen, listo para imprimir" },
     { href: "/panel/marcas", texto: "Marcas", Icono: IconoMarcas, detalle: "Las marcas para elegir al cargar y unir repetidas" },
     { href: "/panel/completar", texto: "Datos que faltan", Icono: IconoCompletar, detalle: "Sin foto, sin precio, sin marca y más" },

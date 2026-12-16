@@ -1,0 +1,455 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { mensajeError } from "@/lib/errores";
+import { fechaHora, moneda, urlFoto } from "@/lib/formato";
+import { distanciaHuellas, huellaDeFoto } from "@/lib/imagenes";
+import { articuloCoronel, bajarFotoCoronel, claveMarca, deAPocos, listaCoronel, type ArticuloCoronel, type EnListaCoronel } from "@/lib/proveedores/coronel";
+import { cruzar, indexar, type Cruce, type Indice, type Nuestro, type Por } from "@/lib/proveedores/cruce";
+import { esDeCoronel, traerFotos } from "@/componentes/panel/CoronelFactura";
+
+/** Nombre casi idéntico: queda elegido (igual se puede cambiar a «Ninguno»). */
+const CASI_IGUAL = 0.9;
+/** Fotos a ≤ 18 bits de 256 se consideran la misma (igual que en «Verificar repetidos»). */
+const MISMA_FOTO = 18;
+const POR: Record<Por, string> = { codigo: "por su código", barras: "por el código de barras", nombre: "mismo nombre" };
+
+type Datos = { proveedorId: number; ix: Indice; nuestros: Nuestro[]; cruce: Cruce; fecha: Date; sugeridos: Map<string, number | null>; /** cambia en cada cruce: las listas vuelven a empezar */ vez: number };
+/** Lo que trae la ficha de Coronel de cada código (fotos, modelos, marca), a medida que se necesita. */
+type Detalle = ArticuloCoronel | "no" | "error";
+
+export default function PaginaCoronel() {
+  const supabase = supabaseNavegador();
+  const { avisar } = usePanel();
+  const [datos, setDatos] = useState<Datos | null>(null);
+  const [cargando, setCargando] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pestana, setPestana] = useState<"precios" | "vincular">("precios");
+
+  async function traer() {
+    setError(null); setCargando("Trayendo la lista de Coronel…");
+    try {
+      const prov = await supabase.from("proveedores").select("id,nombre");
+      if (prov.error) throw prov.error;
+      const coronel = (prov.data ?? []).find((p) => esDeCoronel(p.nombre));
+      if (!coronel) throw new Error("No hay un proveedor «Coronel» cargado.");
+      const [lista, nuestros] = await Promise.all([
+        listaCoronel(),
+        supabase.rpc("articulos_para_proveedor", { p_proveedor: coronel.id }).then((r) => { if (r.error) throw r.error; return r.data; }),
+      ]);
+      setCargando("Comparando con tus artículos…");
+      const ix = indexar(lista);
+      setDatos(await armar(coronel.id, ix, nuestros));
+    } catch (e) {
+      setError(`No se pudo traer la lista: ${mensajeError(e)}`);
+    } finally {
+      setCargando(null);
+    }
+  }
+
+  async function armar(proveedorId: number, ix: Indice, nuestros: Nuestro[]): Promise<Datos> {
+    const cruce = cruzar(nuestros, ix);
+    const r = await supabase.rpc("precios_sugeridos", { p_costos: cruce.cambios.map((c) => c.costo) });
+    const sugeridos = new Map(cruce.cambios.map((c, k) => [c.p.id, r.data?.[k] ?? null]));
+    return { proveedorId, ix, nuestros, cruce, fecha: datos?.ix === ix ? datos.fecha : new Date(), sugeridos, vez: Date.now() };
+  }
+
+  /** Después de guardar: se aplica lo guardado a nuestros artículos y se vuelve a cruzar (sin bajar la lista otra vez). */
+  async function rehacer(cambiar: (p: Nuestro) => Nuestro) {
+    if (!datos) return;
+    setDatos(await armar(datos.proveedorId, datos.ix, datos.nuestros.map(cambiar)));
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold">Coronel: precios y vincular</h1>
+        <p className="text-sm text-suave">
+          Se trae la lista de precios completa de Coronel (la de su panel de clientes, con el precio de lista sin el descuento de las ofertas)
+          y se compara con tus artículos. No se cambia nada hasta que lo confirmes.
+        </p>
+      </div>
+
+      {!datos && (
+        <button className="btn-primario w-full" disabled={!!cargando} onClick={traer}>{cargando ?? "Traer la lista de Coronel"}</button>
+      )}
+      {error && <p role="alert" className="tarjeta border-red-300 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+
+      {datos && (
+        <>
+          <p className="flex items-center gap-2 text-xs text-suave">
+            <span className="min-w-0 flex-1">Lista de Coronel del {fechaHora(datos.fecha.toISOString())}: {datos.ix.lista.length.toLocaleString("es-AR")} artículos.</span>
+            <button className="underline underline-offset-2" disabled={!!cargando} onClick={traer}>{cargando ?? "Volver a traer"}</button>
+          </p>
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-borde/50 p-1" role="tablist">
+            {([["precios", `Precios (${datos.cruce.cambios.length})`], ["vincular", `Vincular (${datos.cruce.seguros.length + datos.cruce.probables.length})`]] as const).map(([k, t]) => (
+              <button key={k} role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
+                className={`rounded-full px-3 py-2 text-sm font-medium ${pestana === k ? "bg-white shadow-sm" : "text-suave"}`}>{t}</button>
+            ))}
+          </div>
+          {pestana === "precios"
+            ? <Precios key={datos.vez} datos={datos} rehacer={rehacer} avisar={avisar} />
+            : <Vincular key={datos.vez} datos={datos} rehacer={rehacer} avisar={avisar} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+type Props = { datos: Datos; rehacer: (cambiar: (p: Nuestro) => Nuestro) => Promise<void>; avisar: (m: string, t?: "error") => void };
+
+const pct = (antes: number | null, despues: number) => (antes ? Math.round(((despues - antes) / antes) * 100) : null);
+
+function Precios({ datos, rehacer, avisar }: Props) {
+  const supabase = supabaseNavegador();
+  const { cambios, iguales, noEncontrados } = datos.cruce;
+  const [fuera, setFuera] = useState<Set<string>>(new Set());
+  const [tambienPrecio, setTambienPrecio] = useState(false);
+  const [ver, setVer] = useState(50);
+  const [guardando, setGuardando] = useState(false);
+  const elegidos = cambios.filter((c) => !fuera.has(c.p.id));
+  // los que más cambiaron primero; los que no tenían costo, al final
+  const ordenados = useMemo(() => [...cambios].sort((a, b) => Math.abs(pct(b.p.costo, b.costo) ?? -1) - Math.abs(pct(a.p.costo, a.costo) ?? -1)), [cambios]);
+  const total = cambios.length + iguales + noEncontrados.length;
+
+  async function actualizar() {
+    const conPrecio = tambienPrecio ? elegidos.filter((c) => datos.sugeridos.get(c.p.id) != null).length : 0;
+    if (!window.confirm(`Se va a actualizar el costo de ${elegidos.length}${conPrecio ? ` y el precio de venta de ${conPrecio}` : ""}.\n\n¿Seguimos?`)) return;
+    setGuardando(true);
+    const items = elegidos.map((c) => ({ producto_id: c.p.id, costo: c.costo, precio: tambienPrecio ? datos.sugeridos.get(c.p.id) ?? null : null }));
+    const { data, error } = await supabase.rpc("actualizar_costos", { p_items: items });
+    setGuardando(false);
+    if (error) return avisar(mensajeError(error), "error");
+    avisar(`Listo ✔ Se actualizó el costo de ${data.costos}${data.precios ? ` y el precio de ${data.precios}` : ""}.`);
+    const porId = new Map(items.map((i) => [i.producto_id, i]));
+    setFuera(new Set());
+    await rehacer((p) => {
+      const i = porId.get(p.id);
+      return i ? { ...p, costo: i.costo, precio: i.precio ?? p.precio } : p;
+    });
+  }
+
+  return (
+    <section className="space-y-3" data-testid="coronel-precios">
+      <p className="tarjeta p-3 text-sm">
+        De tus <strong>{total}</strong> artículos de Coronel: <strong>{cambios.length}</strong> {cambios.length === 1 ? "cambió" : "cambiaron"} de costo,{" "}
+        {iguales} {iguales === 1 ? "sigue" : "siguen"} igual{noEncontrados.length > 0 && <>, <span className="text-amber-800">{noEncontrados.length} no se {noEncontrados.length === 1 ? "encontró" : "encontraron"}</span></>}.
+        {datos.cruce.seguros.length + datos.cruce.probables.length > 0 && <> Los que no tienen proveedor están en «Vincular».</>}
+      </p>
+
+      {cambios.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" className="size-4" checked={tambienPrecio} onChange={(e) => setTambienPrecio(e.target.checked)} />
+              Ponerles también el precio de venta sugerido
+            </label>
+            <button className="text-suave underline underline-offset-2" onClick={() => setFuera(fuera.size ? new Set() : new Set(cambios.map((c) => c.p.id)))}>
+              {fuera.size ? "Tildar todos" : "Destildar todos"}
+            </button>
+          </div>
+          <ul className="tarjeta divide-y divide-borde" data-testid="coronel-cambios">
+            {ordenados.slice(0, ver).map((c) => {
+              const v = pct(c.p.costo, c.costo);
+              const sug = datos.sugeridos.get(c.p.id);
+              return (
+                <li key={c.p.id}>
+                  <label className="flex items-center gap-3 p-2.5">
+                    <input type="checkbox" className="size-5 shrink-0" checked={!fuera.has(c.p.id)} aria-label={`Actualizar ${c.p.nombre}`}
+                      onChange={(e) => { const s = new Set(fuera); if (e.target.checked) s.delete(c.p.id); else s.add(c.p.id); setFuera(s); }} />
+                    <Miniatura ruta={c.p.thumb} />
+                    <span className="min-w-0 flex-1 text-sm">
+                      <Link href={`/panel/articulos/${c.p.id}`} className="line-clamp-2 leading-tight hover:underline">{c.p.nombre}</Link>
+                      <span className="block text-xs text-suave">{c.p.sku} · {c.art.codigo}{c.p.estado !== "publicado" ? " · oculto" : ""}</span>
+                      <span className="block text-xs">
+                        Costo {c.p.costo === null ? "sin cargar" : moneda(c.p.costo)} → <strong>{moneda(c.costo)}</strong>
+                        {v !== null && v !== 0 && <span className={v > 0 ? "text-red-700" : "text-emerald-700"}> ({v > 0 ? "+" : ""}{v}%)</span>}
+                        {tambienPrecio && sug != null && <> · precio {c.p.precio === null ? "sin precio" : moneda(c.p.precio)} → <strong>{moneda(sug)}</strong></>}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {ordenados.length > ver && <button className="btn-claro w-full" onClick={() => setVer(ver + 100)}>Ver más ({ordenados.length - ver})</button>}
+          <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
+            <button className="btn-primario w-full" disabled={!elegidos.length || guardando} onClick={actualizar}>
+              {guardando ? "Guardando…" : elegidos.length ? `Actualizar ${elegidos.length} ${elegidos.length === 1 ? "costo" : "costos"}${tambienPrecio ? " y precios" : ""}` : "No hay nada elegido"}
+            </button>
+          </div>
+        </>
+      )}
+
+      {noEncontrados.length > 0 && (
+        <section className="space-y-2" data-testid="coronel-no-encontrados">
+          <h2 className="font-semibold">No se encontraron en Coronel ({noEncontrados.length})</h2>
+          <p className="text-sm text-suave">Tienen el código de Coronel, pero no están en su lista (los suelen sacar cuando no tienen). No se actualizaron.</p>
+          <ul className="tarjeta divide-y divide-borde text-sm">
+            {noEncontrados.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 p-2.5">
+                <Miniatura ruta={p.thumb} />
+                <span className="min-w-0 flex-1">
+                  <Link href={`/panel/articulos/${p.id}`} className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
+                  <span className="block text-xs text-suave">{p.sku} · {p.codigos.join(" · ")}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}
+
+function Vincular({ datos, rehacer, avisar }: Props) {
+  const supabase = supabaseNavegador();
+  const { seguros, probables, sinCoincidencia } = datos.cruce;
+  /** seguros destildados */
+  const [fuera, setFuera] = useState<Set<string>>(new Set());
+  /** probables: producto → código de Coronel elegido (de entrada, los de nombre casi idéntico) */
+  const inicial = () => Object.fromEntries(probables.filter((x) => x.candidatos[0]!.puntaje >= CASI_IGUAL).map((x) => [x.p.id, x.candidatos[0]!.art.codigo]));
+  const [elegido, setElegido] = useState<Record<string, string>>(inicial);
+  const [verSeguros, setVerSeguros] = useState(30);
+  const [verProbables, setVerProbables] = useState(20);
+  const [detalles, setDetalles] = useState<Record<string, Detalle>>({});
+  /** «producto|código» → distancia entre fotos */
+  const [fotos, setFotos] = useState<Record<string, number>>({});
+  const [traerFotosWeb, setTraerFotosWeb] = useState(true);
+  const [progreso, setProgreso] = useState<string | null>(null);
+
+  const visiblesSeguros = useMemo(() => seguros.slice(0, verSeguros), [seguros, verSeguros]);
+  const visiblesProbables = useMemo(() => probables.slice(0, verProbables), [probables, verProbables]);
+  // pedidos a Coronel que ya salieron (para no repetirlos); lo que llega después de salir de la página se descarta
+  const enCurso = useRef(new Set<string>());
+  const montado = useRef(true);
+  useEffect(() => { montado.current = true; return () => { montado.current = false; }; }, []);
+
+  // la ficha de Coronel (foto, modelos, marca) de lo que está a la vista, de a 4
+  const aVer = useMemo(() => [...new Set([
+    ...visiblesSeguros.map((s) => s.art.codigo),
+    ...visiblesProbables.flatMap((x) => x.candidatos.map((c) => c.art.codigo)),
+  ])], [visiblesSeguros, visiblesProbables]);
+  useEffect(() => {
+    const faltan = aVer.filter((c) => !(c in detalles) && !enCurso.current.has(`d|${c}`));
+    if (!faltan.length) return;
+    for (const c of faltan) enCurso.current.add(`d|${c}`);
+    void deAPocos(faltan, 4, async (codigo) => {
+      let d: Detalle;
+      try { d = (await articuloCoronel(codigo)) ?? "no"; } catch { d = "error"; }
+      if (montado.current) setDetalles((x) => ({ ...x, [codigo]: d }));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aVer]);
+
+  // la foto de cada candidato contra las del artículo (si tiene): «la foto coincide»
+  useEffect(() => {
+    const pendientes = visiblesProbables.flatMap((x) => x.p.huellas.length
+      ? x.candidatos.flatMap((c) => {
+        const d = detalles[c.art.codigo];
+        const k = `${x.p.id}|${c.art.codigo}`;
+        return typeof d === "object" && d.fotos[0] && !(k in fotos) && !enCurso.current.has(`f|${k}`) ? [{ k, foto: d.fotos[0], huellas: x.p.huellas, p: x.p.id, codigo: c.art.codigo }] : [];
+      })
+      : []);
+    if (!pendientes.length) return;
+    for (const x of pendientes) enCurso.current.add(`f|${x.k}`);
+    void deAPocos(pendientes, 2, async (x) => {
+      let d = 256;
+      try {
+        const h = await huellaDeFoto(await bajarFotoCoronel(x.foto));
+        d = Math.min(...x.huellas.map((y) => distanciaHuellas(h, y)));
+      } catch { /* sin foto para comparar */ }
+      if (!montado.current) return;
+      setFotos((f) => ({ ...f, [x.k]: d }));
+      // si la foto coincide y no se eligió nada todavía, queda elegido ése
+      if (d <= MISMA_FOTO) setElegido((e) => (x.p in e ? e : { ...e, [x.p]: x.codigo }));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detalles, visiblesProbables]);
+
+  const aVincular = [
+    ...seguros.filter((s) => !fuera.has(s.p.id)).map((s) => ({ p: s.p, art: s.art })),
+    ...probables.flatMap((x) => {
+      const c = x.candidatos.find((y) => y.art.codigo === elegido[x.p.id]);
+      return c ? [{ p: x.p, art: c.art }] : [];
+    }),
+  ];
+
+  async function vincular() {
+    if (!window.confirm(`Se van a asignar ${aVincular.length} artículos a Coronel (con su código, los códigos de barras de cada modelo y la marca si ya la tenés)${traerFotosWeb ? ", y traer las fotos a los que no tienen" : ""}.\n\n¿Seguimos?`)) return;
+    setProgreso("Trayendo los datos de Coronel…");
+    try {
+      // la ficha de cada uno (modelos, fotos, marca); si Coronel no la muestra, alcanza con la lista
+      let hechas = 0;
+      const fichas = await deAPocos(aVincular, 4, async (x) => {
+        let d = detalles[x.art.codigo];
+        if (d === undefined || d === "error") { try { d = (await articuloCoronel(x.art.codigo)) ?? "no"; } catch { d = "error"; } }
+        setProgreso(`Trayendo los datos de Coronel: ${++hechas} de ${aVincular.length}…`);
+        return { ...x, a: typeof d === "object" ? d : null };
+      });
+      const marcas = (await supabase.from("marcas").select("id,nombre")).data ?? [];
+      const marcaIgual = (nombre: string | null | undefined) => {
+        const c = claveMarca(nombre);
+        return c ? marcas.find((m) => claveMarca(m.nombre) === c)?.id ?? null : null;
+      };
+      setProgreso("Guardando…");
+      const r = await supabase.rpc("vincular_proveedor", {
+        p_proveedor: datos.proveedorId,
+        p_items: fichas.map((x) => ({
+          producto_id: x.p.id, codigo: x.art.codigo,
+          barras: [...new Set([...x.art.barras, ...(x.a?.barras ?? [])])],
+          modelos: x.a?.modelos.map((m) => m.nombre) ?? [],
+          marca_id: x.p.marca_id ? null : marcaIgual(x.a?.marca),
+        })),
+      });
+      if (r.error) throw r.error;
+      let traidas = 0;
+      if (traerFotosWeb) {
+        const pedidos = fichas.filter((x) => !x.p.thumb && x.a?.fotos.length).map((x) => ({ producto_id: x.p.id, fotos: x.a!.fotos }));
+        if (pedidos.length) traidas = (await traerFotos(supabase, pedidos, (h, t) => setProgreso(`Trayendo fotos de Coronel: ${h} de ${t}…`))).fotos;
+      }
+      avisar(`Listo ✔ Se vincularon ${r.data.vinculados} con Coronel${r.data.barras ? `, ${r.data.barras} códigos de barras` : ""}${r.data.marcas ? `, ${r.data.marcas} con marca` : ""}${traidas ? ` y ${traidas} fotos` : ""}. Ahora aparecen en «Precios».`);
+      if (r.data.ocupados.length) avisar(`${r.data.ocupados.length} códigos de barras ya eran de otro artículo y no se tocaron.`, "error");
+      const hechos = new Map(fichas.map((x) => [x.p.id, x]));
+      setFuera(new Set()); setElegido({});
+      await rehacer((p) => {
+        const x = hechos.get(p.id);
+        return x ? { ...p, del_proveedor: true, codigos: [...new Set([...p.codigos, x.art.codigo])] } : p;
+      });
+    } catch (e) {
+      avisar(`No se pudo vincular: ${mensajeError(e)}`, "error");
+    } finally {
+      setProgreso(null);
+    }
+  }
+
+  return (
+    <section className="space-y-4" data-testid="coronel-vincular">
+      <p className="tarjeta p-3 text-sm">
+        Artículos <strong>sin proveedor</strong> (o de Coronel sin su código) que están en la lista de Coronel. Al vincularlos quedan con Coronel como proveedor,
+        su código, los códigos de barras de cada modelo y la marca (si ya la tenés cargada). Los de otros proveedores no se tocan.
+        {sinCoincidencia > 0 && <span className="text-suave"> {sinCoincidencia} sin proveedor no se parecen a nada de Coronel.</span>}
+      </p>
+
+      {seguros.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-semibold">Seguros ({seguros.length})</h2>
+            <button className="text-sm text-suave underline underline-offset-2" onClick={() => setFuera(fuera.size ? new Set() : new Set(seguros.map((s) => s.p.id)))}>
+              {fuera.size ? "Tildar todos" : "Destildar todos"}
+            </button>
+          </div>
+          <p className="text-sm text-suave">Mismo código de barras, mismo código de Coronel o exactamente el mismo nombre.</p>
+          <ul className="space-y-2" data-testid="coronel-seguros">
+            {visiblesSeguros.map((s) => (
+              <li key={s.p.id} className={`tarjeta p-2.5 ${fuera.has(s.p.id) ? "opacity-60" : ""}`}>
+                <label className="flex items-start gap-3">
+                  <input type="checkbox" className="mt-1 size-5 shrink-0" checked={!fuera.has(s.p.id)} aria-label={`Vincular ${s.p.nombre}`}
+                    onChange={(e) => { const x = new Set(fuera); if (e.target.checked) x.delete(s.p.id); else x.add(s.p.id); setFuera(x); }} />
+                  <Par p={s.p} art={s.art} d={detalles[s.art.codigo]} nota={POR[s.por]} />
+                </label>
+              </li>
+            ))}
+          </ul>
+          {seguros.length > verSeguros && <button className="btn-claro w-full" onClick={() => setVerSeguros(verSeguros + 50)}>Ver más ({seguros.length - verSeguros})</button>}
+        </section>
+      )}
+
+      {probables.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Para confirmar ({probables.length})</h2>
+          <p className="text-sm text-suave">Tienen un nombre parecido a uno de Coronel. Elegí cuál es, o «Ninguno». Si el artículo tiene foto, se compara con la de Coronel.</p>
+          <ul className="space-y-2" data-testid="coronel-probables">
+            {visiblesProbables.map((x) => (
+              <li key={x.p.id} className="tarjeta space-y-2 p-2.5">
+                <div className="flex items-center gap-3">
+                  <Miniatura ruta={x.p.thumb} />
+                  <span className="min-w-0 flex-1 text-sm">
+                    <Link href={`/panel/articulos/${x.p.id}`} className="line-clamp-2 font-medium leading-tight hover:underline">{x.p.nombre}</Link>
+                    <span className="block text-xs text-suave">{x.p.sku}{x.p.costo !== null ? ` · costo ${moneda(x.p.costo)}` : ""}</span>
+                  </span>
+                </div>
+                {x.candidatos.map((c) => {
+                  const d = detalles[c.art.codigo];
+                  const f = fotos[`${x.p.id}|${c.art.codigo}`];
+                  const sel = elegido[x.p.id] === c.art.codigo;
+                  return (
+                    <label key={c.art.codigo} className={`flex items-center gap-3 rounded-xl border p-2 ${sel ? "border-coral bg-coral/5" : "border-borde"}`}>
+                      <input type="radio" name={`v-${x.p.id}`} checked={sel} onChange={() => setElegido({ ...elegido, [x.p.id]: c.art.codigo })} />
+                      <FotoCoronel d={d} />
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span className="block font-medium">Es este</span>
+                        <span className="block leading-tight">{c.art.nombre}</span>
+                        <span className="text-xs text-suave">
+                          {c.art.codigo} · lista {c.art.precioLista ? moneda(c.art.precioLista) : "—"} · nombre {Math.round(c.puntaje * 100)}% parecido
+                          {f !== undefined && f <= MISMA_FOTO && <> · <span className="font-medium text-emerald-700" data-testid="foto-coincide">la foto coincide</span></>}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+                <label className={`flex items-center gap-3 rounded-xl border p-2 text-sm ${!elegido[x.p.id] ? "border-coral bg-coral/5" : "border-borde"}`}>
+                  <input type="radio" name={`v-${x.p.id}`} checked={!elegido[x.p.id]}
+                    onChange={() => { const e = { ...elegido }; delete e[x.p.id]; setElegido(e); }} />
+                  Ninguno (no es de Coronel o no está)
+                </label>
+              </li>
+            ))}
+          </ul>
+          {probables.length > verProbables && <button className="btn-claro w-full" onClick={() => setVerProbables(verProbables + 30)}>Ver más ({probables.length - verProbables})</button>}
+        </section>
+      )}
+
+      {seguros.length + probables.length === 0 && <p className="tarjeta p-4 text-center text-sm text-suave">No hay artículos sin proveedor que estén en la lista de Coronel.</p>}
+
+      {seguros.length + probables.length > 0 && (
+        <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 space-y-2 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4" checked={traerFotosWeb} onChange={(e) => setTraerFotosWeb(e.target.checked)} />
+            Traer las fotos de Coronel a los que no tienen foto
+          </label>
+          <button className="btn-primario w-full" disabled={!aVincular.length || !!progreso} onClick={vincular}>
+            {progreso ?? (aVincular.length ? `Vincular ${aVincular.length} con Coronel` : "No hay nada elegido")}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Nuestro artículo y el de Coronel, uno al lado del otro. */
+function Par({ p, art, d, nota }: { p: Nuestro; art: EnListaCoronel; d: Detalle | undefined; nota: string }) {
+  return (
+    <span className="grid min-w-0 flex-1 gap-1.5 text-sm sm:grid-cols-2 sm:gap-2">
+      <span className="flex min-w-0 items-start gap-2">
+        <Miniatura ruta={p.thumb} />
+        <span className="min-w-0">
+          <Link href={`/panel/articulos/${p.id}`} className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
+          <span className="block text-xs text-suave">{p.sku}</span>
+        </span>
+      </span>
+      <span className="flex min-w-0 items-start gap-2 rounded-lg bg-emerald-50 p-1 text-emerald-950">
+        <FotoCoronel d={d} />
+        <span className="min-w-0">
+          <span className="line-clamp-2 leading-tight">{art.nombre}</span>
+          <span className="block text-xs">Coronel {art.codigo} · {nota}{art.precioLista ? ` · lista ${moneda(art.precioLista)}` : ""}</span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function Miniatura({ ruta }: { ruta: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={urlFoto(ruta)} alt="" className="size-12 shrink-0 rounded-lg bg-crema object-contain" loading="lazy" />;
+}
+
+function FotoCoronel({ d }: { d: Detalle | undefined }) {
+  if (typeof d === "object" && d.fotos[0]) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={d.fotos[0]} alt="" className="size-12 shrink-0 rounded-lg bg-white object-contain" loading="lazy" />;
+  }
+  return <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-white text-center text-[10px] leading-tight text-suave">{d === undefined ? "…" : "sin foto"}</span>;
+}
