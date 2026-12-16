@@ -60,9 +60,29 @@ select pg_temp.ok((select variantes from productos where id = (select id from a 
 select pg_temp.ok((vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object('producto_id', (select id from a where n = 'uno'), 'codigo', 'JAC900001', 'barras', jsonb_build_array('7790000000011')))) ->> 'barras')::int = 0, 'la segunda vez no duplica nada');
 select pg_temp.falla($$select vincular_proveedor(32000::smallint, '[]')$$, '22023', 'proveedor inexistente');
 
+-- marcas: crear_marcas reusa la que se escribe igual y crea la que falta
+reset role;
+insert into marcas (nombre, slug) values ('DI TOYS PRUEBA', '');
+select pg_temp.como('00000000-0000-0000-0000-00000000f401');
+create temp table m as select crear_marcas(array['ditoys prueba', '  marca  nueva   prueba ']) as ids;
+grant all on m to authenticated;
+select pg_temp.ok((select ids[1] from m) = (select id from marcas where nombre = 'DI TOYS PRUEBA'), 'usa la marca que ya estaba (sin espacios ni mayúsculas)');
+select pg_temp.ok((select nombre from marcas where id = (select ids[2] from m)) = 'MARCA NUEVA PRUEBA', 'crea la que falta, en mayúsculas y sin espacios de más');
+select pg_temp.ok((select array[ids[2], ids[1]] from m) = crear_marcas(array['MARCA NUEVA PRUEBA', 'DI TOYS PRUEBA']), 'la segunda vez no duplica');
+select pg_temp.falla($$select crear_marcas(array['x'])$$, '22023', 'nombre de marca muy corto');
+
+-- la marca se pone si no tiene; con pisar_marca, aunque tenga otra
+select pg_temp.ok((vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object('producto_id', (select id from a where n = 'uno'), 'marca_id', (select ids[1] from m)))) ->> 'marcas')::int = 1, 'pone la marca al que no tenía: cuenta');
+select pg_temp.ok((select marca_id from productos where id = (select id from a where n = 'uno')) = (select ids[1] from m), 'pone la marca al que no tenía');
+select pg_temp.ok((vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object('producto_id', (select id from a where n = 'uno'), 'marca_id', (select ids[2] from m)))) ->> 'marcas')::int = 0, 'no pisa la marca que ya tenía: cuenta');
+select pg_temp.ok((select marca_id from productos where id = (select id from a where n = 'uno')) = (select ids[1] from m), 'no pisa la marca que ya tenía');
+select pg_temp.ok((vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object('producto_id', (select id from a where n = 'uno'), 'marca_id', (select ids[2] from m), 'pisar_marca', true))) ->> 'marcas')::int = 1, 'la cambia si la persona lo eligió: cuenta');
+select pg_temp.ok((select marca_id from productos where id = (select id from a where n = 'uno')) = (select ids[2] from m), 'la cambia si la persona lo eligió');
+
 reset role;
 select pg_temp.como(null);
 select pg_temp.falla($$select vincular_proveedor(1::smallint, '[]')$$, '42501', 'anónimo no vincula');
+select pg_temp.falla($$select crear_marcas(array['NADA'])$$, '42501', 'anónimo no crea marcas');
 
 reset role;
 rollback;

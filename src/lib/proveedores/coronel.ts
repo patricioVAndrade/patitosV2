@@ -8,6 +8,8 @@
 // No pide usuario ni contraseña: alcanza con el número de cliente (el que figura en las facturas).
 // Pedidos de a uno, sólo de nuestros artículos: nunca se recorre todo su catálogo.
 
+import { limpio } from "@/lib/parecidos";
+
 export const CORONEL = {
   nombre: "Coronel",
   api: "https://190.123.89.13:8090",
@@ -131,3 +133,18 @@ export async function deAPocos<T, R>(lista: T[], n: number, fn: (x: T, i: number
   }));
   return out;
 }
+
+/** Nombres que el proveedor pone como fabricante pero no son una marca. */
+const NO_ES_MARCA = new Set(["varios", "varias", "sinmarca", "sm", "generico", "generica", "importado", "importados", "otros", "otras", "nn"]);
+
+/**
+ * Clave para comparar marcas: sin mayúsculas, tildes, espacios ni signos («Di Toys» = «DITOYS»).
+ * null si no hay marca o es un nombre genérico («VARIOS», «SIN MARCA»).
+ */
+export function claveMarca(nombre: string | null | undefined): string | null {
+  const c = limpio(nombre ?? "").replace(/ /g, "");
+  return c.length >= 2 && !NO_ES_MARCA.has(c) ? c : null;
+}
+
+/** El nombre con que se crearía la marca: como lo escribe el proveedor, en mayúsculas y sin espacios de más. */
+export const nombreMarca = (nombre: string) => nombre.trim().replace(/\s+/g, " ").toUpperCase();

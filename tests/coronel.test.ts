@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { agruparCoronel, partesCodigo, urlFotoCoronel, type RenglonCoronel } from "@/lib/proveedores/coronel";
+import { agruparCoronel, claveMarca, nombreMarca, partesCodigo, urlFotoCoronel, type RenglonCoronel } from "@/lib/proveedores/coronel";
 
 // Datos inventados con la forma que devuelve el servicio de Coronel
 const fila = (x: Partial<RenglonCoronel>): RenglonCoronel => ({
@@ -42,5 +42,16 @@ describe("Coronel", () => {
 
   test("el costo es el de lista, no el de la oferta", () => {
     expect(agruparCoronel([fila({ precio: 4466, precioInicial: "6380.0000" })])[0]!.precioLista).toBe(6380);
+  });
+
+  test("marcas: se comparan sin mayúsculas, tildes ni espacios, y las genéricas no cuentan", () => {
+    expect(claveMarca("Di Toys")).toBe(claveMarca("DITOYS"));
+    expect(claveMarca("Juguetería Ñandú")).toBe(claveMarca("JUGUETERIA ÑANDU"));
+    expect(claveMarca("VARIOS")).toBeNull();
+    expect(claveMarca("S/M")).toBeNull();
+    expect(claveMarca("Sin marca")).toBeNull();
+    expect(claveMarca("  ")).toBeNull();
+    expect(claveMarca(null)).toBeNull();
+    expect(nombreMarca("  di   toys ")).toBe("DI TOYS");
   });
 });

@@ -11,19 +11,30 @@ import { facturaDeFotos, type HojaLeida } from "@/lib/facturas/foto";
 import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { buscarTodos, esDeCoronel, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
-import type { ArticuloCoronel } from "@/lib/proveedores/coronel";
+import { claveMarca, nombreMarca, type ArticuloCoronel } from "@/lib/proveedores/coronel";
+import { marcaParecida } from "@/lib/parecidos";
 import type { AnalisisFactura, FichaCorta, ItemFacturaExiste, ItemFacturaNuevo, ResultadoCargaFactura } from "@/lib/supabase/database.types";
 
 /** "crear" | "saltar" | id del artículo existente al que se le suma el código */
 type Decision = "crear" | "saltar" | { vincular: string };
-type FilaNueva = { art: ArticuloFactura; item: ItemFacturaNuevo; decision: Decision; nombre: string; categoria_id: number; marca_id: number | null; precio: string };
-type FilaExiste = { art: ArticuloFactura; item: ItemFacturaExiste; actualizar: boolean };
+type FilaNueva = {
+  art: ArticuloFactura; item: ItemFacturaNuevo; decision: Decision; nombre: string; categoria_id: number; marca_id: number | null; precio: string;
+  /** marca de la web del proveedor que todavía no tenemos (clave de marcasWeb); se resuelve al cargar */
+  marcaWeb?: string;
+  /** la marca la puso la web (no la persona): si se elige otro artículo de la web, se cambia */
+  marcaDeWeb?: boolean;
+};
+type FilaExiste = { art: ArticuloFactura; item: ItemFacturaExiste; actualizar: boolean; /** ponerle la marca de la web aunque tenga otra */ pisarMarca?: boolean };
+/** Marca de la web que no tenemos: crearla, dejarlos sin marca ("") o usar una nuestra (id). */
+type MarcaWeb = { nombre: string; usar: "crear" | "" | number };
 type Lectura = {
   archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[]; barras: Record<string, string>;
   /** datos de la web del proveedor por código (sólo Coronel, por ahora); null = este proveedor no se busca */
   web: Record<string, EstadoCoronel> | null;
   /** precio sugerido con el costo de lista de la web */
   sugeridos: Record<string, number | null>;
+  /** marcas de la web que no tenemos, por clave (ver claveMarca) */
+  marcasWeb: Record<string, MarcaWeb>;
 };
 /** Factura leída de fotos, esperando que se elija el proveedor. */
 type DeFotos = { factura: Factura; barras: Record<string, string>; archivo: string; proveedor: string; otro: string };
@@ -161,25 +172,42 @@ export default function PaginaFactura() {
       }
     }
     const web = esDeCoronel(factura.proveedor) ? Object.fromEntries(articulos.map((a) => [a.codigo, { estado: "buscando" } as EstadoCoronel])) : null;
-    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, web, sugeridos: {} });
+    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, web, sugeridos: {}, marcasWeb: {} });
     if (web) void buscarTodos(Object.keys(web), (codigo, e) => usarWeb(codigo, e));
   }
 
-  /** Llegó lo de la web del proveedor para un código: costo de lista, precio sugerido y si cambió el costo. */
+  /** La marca nuestra que se escribe igual que la de la web (sin mayúsculas, tildes ni espacios). */
+  const marcaIgual = (clave: string | null) => (clave ? listas?.marcas.find((m) => claveMarca(m.nombre) === clave)?.id ?? null : null);
+
+  /** Llegó lo de la web del proveedor para un código: costo de lista, precio sugerido, marca y si cambió el costo. */
   async function usarWeb(codigo: string, e: EstadoCoronel) {
     let sugerido: number | null = null;
     if (e.estado === "ok" && e.a.precioLista) {
       const r = await supabase.rpc("precio_sugerido", { p_costo: e.a.precioLista });
       sugerido = r.data ?? null;
     }
+    const clave = e.estado === "ok" ? claveMarca(e.a.marca) : null;
+    const marcaId = marcaIgual(clave);
     setLectura((l) => {
       if (!l?.web) return l;
       const web = { ...l.web, [codigo]: e };
       const conWeb = { web };
+      const marcasWeb = { ...l.marcasWeb };
+      if (clave && !marcaId && !marcasWeb[clave] && e.estado === "ok") {
+        // una que no tenemos: se ofrece crearla, o usar la nuestra si hay una casi igual («DITOY» / «DITOYS»)
+        const parecida = listas?.marcas.find((m) => marcaParecida(m.nombre, e.a.marca!));
+        marcasWeb[clave] = { nombre: nombreMarca(e.a.marca!), usar: parecida?.id ?? "crear" };
+      }
       return {
-        ...l, web,
+        ...l, web, marcasWeb,
         sugeridos: { ...l.sugeridos, [codigo]: sugerido },
-        nuevas: l.nuevas.map((f) => (f.art.codigo === codigo && sugerido !== null ? { ...f, precio: String(sugerido) } : f)),
+        nuevas: l.nuevas.map((f) => {
+          if (f.art.codigo !== codigo) return f;
+          const g = sugerido !== null ? { ...f, precio: String(sugerido) } : f;
+          // la marca: sólo si no tiene una (o la había puesto la web)
+          if (g.marca_id !== null && !g.marcaDeWeb) return g;
+          return { ...g, marca_id: marcaId, marcaWeb: marcaId ? undefined : clave ?? undefined, marcaDeWeb: !!clave };
+        }),
         existentes: l.existentes.map((f) => (f.art.codigo === codigo ? { ...f, actualizar: cambioCosto(f, costoDe(conWeb, f.art)) } : f)),
       };
     });
@@ -189,8 +217,11 @@ export default function PaginaFactura() {
   function cambiarNueva(codigo: string, cambio: Partial<FilaNueva>) {
     setLectura((l) => l && { ...l, nuevas: l.nuevas.map((f) => (f.art.codigo === codigo ? { ...f, ...cambio } : f)) });
   }
-  function cambiarExiste(codigo: string, actualizar: boolean) {
-    setLectura((l) => l && { ...l, existentes: l.existentes.map((f) => (f.art.codigo === codigo ? { ...f, actualizar } : f)) });
+  function cambiarExiste(codigo: string, cambio: Partial<FilaExiste>) {
+    setLectura((l) => l && { ...l, existentes: l.existentes.map((f) => (f.art.codigo === codigo ? { ...f, ...cambio } : f)) });
+  }
+  function cambiarMarcaWeb(clave: string, usar: MarcaWeb["usar"]) {
+    setLectura((l) => l && { ...l, marcasWeb: { ...l.marcasWeb, [clave]: { ...l.marcasWeb[clave]!, usar } } });
   }
 
   const resumen = useMemo(() => {
@@ -207,7 +238,19 @@ export default function PaginaFactura() {
   async function cargar() {
     if (!lectura) return;
     const { crear, vincular, costos, conBarras } = resumen;
+    // marcas de la web que hay que crear (sólo las que van a usar los artículos de esta carga)
+    const claveWeb = (codigo: string) => {
+      const e = lectura.web?.[codigo];
+      return e?.estado === "ok" ? claveMarca(e.a.marca) : null;
+    };
+    const usadas = new Set([
+      ...crear.map((f) => f.marcaWeb),
+      ...vincular.map((f) => claveWeb(f.art.codigo)),
+      ...lectura.existentes.filter((f) => !f.item.producto.marca || f.pisarMarca).map((f) => claveWeb(f.art.codigo)),
+    ].filter((c): c is string => !!c && !!lectura.marcasWeb[c]));
+    const aCrear = [...usadas].filter((c) => lectura.marcasWeb[c]!.usar === "crear");
     const partes = [
+      aCrear.length && `crear ${aCrear.length === 1 ? "la marca" : "las marcas"} ${aCrear.map((c) => lectura.marcasWeb[c]!.nombre).join(", ")}`,
       crear.length && `crear ${crear.length} artículos nuevos (ocultos, sin foto)`,
       vincular.length && `sumarle el código a ${vincular.length} que ya estaban`,
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
@@ -215,12 +258,26 @@ export default function PaginaFactura() {
     ].filter(Boolean);
     if (!window.confirm(`Se va a ${partes.join(", ")}.\n\n¿Seguimos?`)) return;
     setGuardando(true);
+    const creadas = new Map<string, number>();
+    if (aCrear.length) {
+      const r = await supabase.rpc("crear_marcas", { p_nombres: aCrear.map((c) => lectura.marcasWeb[c]!.nombre) });
+      if (r.error) { setGuardando(false); return avisar(`No se pudieron crear las marcas: ${mensajeError(r.error)}`, "error"); }
+      aCrear.forEach((c, k) => creadas.set(c, r.data[k]!));
+    }
+    /** El id de la marca de la web: la nuestra igual, la recién creada o la que eligió la persona. */
+    const marcaDe = (clave: string | null | undefined): number | null => {
+      if (!clave) return null;
+      const igual = marcaIgual(clave);
+      if (igual) return igual;
+      const usar = lectura.marcasWeb[clave]?.usar;
+      return creadas.get(clave) ?? (typeof usar === "number" ? usar : null);
+    };
     const { data, error } = await supabase.rpc("cargar_factura", {
       p_datos: {
         proveedor_id: lectura.analisis.proveedor_id, numero: lectura.factura.numero,
         renglones: lectura.factura.renglones.length, total: lectura.factura.control.totalLeido,
         crear: crear.map((f) => ({
-          codigo: f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id,
+          codigo: f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id ?? marcaDe(f.marcaWeb),
           costo: costoDe(lectura, f.art), precio: numero(f.precio), barras: lectura.barras[f.art.codigo] ?? null,
         })),
         // los códigos de barras que traía la factura, para los que ya estaban cargados
@@ -234,10 +291,10 @@ export default function PaginaFactura() {
     });
     if (error) { setGuardando(false); return avisar(mensajeError(error), "error"); }
     // todos los artículos de la factura, con lo que llegó y los modelos («Adicional»)
-    const todos = [
+    const todos: { id: string; art: ArticuloFactura; pisar?: boolean }[] = [
       ...data.creados.map((c, k) => ({ id: c.id, art: crear[k]!.art })),
       ...vincular.map((f) => ({ id: (f.decision as { vincular: string }).vincular, art: f.art })),
-      ...lectura.existentes.map((f) => ({ id: f.item.producto.id, art: f.art })),
+      ...lectura.existentes.map((f) => ({ id: f.item.producto.id, art: f.art, pisar: f.pisarMarca })),
     ].filter((x) => x.id && x.art);
     const conModelos = todos.filter((x) => x.art.adicionales.length > 0);
     let modelos = 0;
@@ -255,15 +312,20 @@ export default function PaginaFactura() {
         return e?.estado === "ok" ? [{ ...x, a: e.a }] : [];
       });
       const noEncontrados = todos.filter((x) => lectura.web![x.art.codigo]?.estado !== "ok").map((x) => x.art.descripcion);
-      web = { encontrados: conWeb.length, noEncontrados, barras: 0, ocupados: 0, fotos: 0, fotosFallidas: 0 };
+      const conMarca = crear.filter((f) => f.marca_id === null && marcaDe(f.marcaWeb)).length + crear.filter((f) => f.marca_id !== null && f.marcaDeWeb).length;
+      web = { encontrados: conWeb.length, noEncontrados, barras: 0, ocupados: 0, fotos: 0, fotosFallidas: 0, marcas: conMarca, marcasNuevas: aCrear.map((c) => lectura.marcasWeb[c]!.nombre) };
       if (conWeb.length) {
         setProgreso("Guardando los datos de Coronel…");
         const r = await supabase.rpc("vincular_proveedor", {
           p_proveedor: lectura.analisis.proveedor_id!,
-          p_items: conWeb.map((x) => ({ producto_id: x.id, codigo: x.a.codigo, barras: x.a.barras, modelos: x.a.modelos.map((m) => m.nombre) })),
+          p_items: conWeb.map((x) => ({
+            producto_id: x.id, codigo: x.a.codigo, barras: x.a.barras, modelos: x.a.modelos.map((m) => m.nombre),
+            // la marca: a los que no tienen; a los que tienen otra, sólo si se eligió «Usar la de Coronel»
+            marca_id: marcaDe(claveMarca(x.a.marca)), pisar_marca: !!x.pisar,
+          })),
         });
         if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los datos de Coronel: ${mensajeError(r.error)}`, "error");
-        else { web.barras = r.data.barras; web.ocupados = r.data.ocupados.length; }
+        else { web.barras = r.data.barras; web.ocupados = r.data.ocupados.length; web.marcas += r.data.marcas; }
         // fotos: a los que no tienen ninguna (los nuevos, y los que ya estaban sin foto)
         const sinFoto = new Set([...data.creados.map((c) => c.id), ...lectura.existentes.filter((f) => !f.item.producto.ruta_thumb).map((f) => f.item.producto.id)]);
         const pedidos = fotosWeb ? conWeb.filter((x) => sinFoto.has(x.id) && x.a.fotos.length).map((x) => ({ producto_id: x.id, fotos: x.a.fotos })) : [];
@@ -282,6 +344,13 @@ export default function PaginaFactura() {
   }
 
   if (hecho) return <Listo hecho={hecho} otra={() => setHecho(null)} />;
+
+  /** Lo que va a quedar de marca para un nuevo con una marca de la web que no tenemos. */
+  const textoMarcaWeb = (f: FilaNueva) => {
+    const m = f.marcaWeb ? lectura?.marcasWeb[f.marcaWeb] : undefined;
+    if (!m || m.usar === "") return undefined;
+    return m.usar === "crear" ? `${m.nombre} (nueva)` : listas?.marcas.find((x) => x.id === m.usar)?.nombre;
+  };
 
   const parecidas = lectura?.nuevas.filter((f) => f.item.estado === "parecido") ?? [];
   const nuevas = lectura?.nuevas.filter((f) => f.item.estado === "nuevo") ?? [];
@@ -347,6 +416,9 @@ export default function PaginaFactura() {
         <>
           <Control lectura={lectura} />
           {lectura.web && <ResumenWeb web={lectura.web} fotos={fotosWeb} setFotos={setFotosWeb} />}
+          {lectura.web && Object.keys(lectura.marcasWeb).length > 0 && (
+            <MarcasWeb lectura={lectura} marcas={listas.marcas} cambiar={cambiarMarcaWeb} />
+          )}
 
           {parecidas.length > 0 && (
             <section className="space-y-2">
@@ -373,7 +445,7 @@ export default function PaginaFactura() {
                       <input type="radio" name={`d-${f.art.codigo}`} checked={f.decision === "crear"} onChange={() => cambiarNueva(f.art.codigo, { decision: "crear" })} />
                       Es otro: crearlo nuevo
                     </label>
-                    {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} />}
+                    {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} pendiente={textoMarcaWeb(f)} />}
                   </li>
                 ))}
               </ul>
@@ -399,7 +471,7 @@ export default function PaginaFactura() {
                       <Renglon art={f.art} nombre={f.nombre} />
                     </label>
                     {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} />}
-                    {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} />}
+                    {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} pendiente={textoMarcaWeb(f)} />}
                   </li>
                 ))}
               </ul>
@@ -433,7 +505,7 @@ export default function PaginaFactura() {
                         </p>
                         {cambio ? (
                           <label className="mt-1 flex items-center gap-2 text-xs">
-                            <input type="checkbox" checked={f.actualizar} onChange={(e) => cambiarExiste(f.art.codigo, e.target.checked)} />
+                            <input type="checkbox" checked={f.actualizar} onChange={(e) => cambiarExiste(f.art.codigo, { actualizar: e.target.checked })} />
                             <span>
                               Costo {p.costo === null ? "sin cargar" : moneda(p.costo)} → <strong>{moneda(costo)}</strong>
                               {pct !== null && pct !== 0 && <span className={pct > 0 ? "text-red-700" : "text-emerald-700"}> ({pct > 0 ? "+" : ""}{pct}%)</span>}
@@ -444,6 +516,18 @@ export default function PaginaFactura() {
                           <p className="mt-1 text-xs text-suave">Mismo costo ({moneda(costo)})</p>
                         )}
                         {lectura.web && <div className="mt-1"><InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} /></div>}
+                        {(() => {
+                          // tiene una marca distinta a la de Coronel: no se pisa, salvo que se elija
+                          const e = lectura.web?.[f.art.codigo];
+                          const web = e?.estado === "ok" ? e.a.marca : null;
+                          if (!web || !p.marca || !claveMarca(web) || claveMarca(p.marca) === claveMarca(web)) return null;
+                          return (
+                            <label className="mt-1 flex items-center gap-2 text-xs" data-testid="coronel-otra-marca">
+                              <input type="checkbox" checked={!!f.pisarMarca} onChange={(x) => cambiarExiste(f.art.codigo, { pisarMarca: x.target.checked })} />
+                              <span>Marca: tiene «{p.marca}», Coronel dice «{nombreMarca(web)}». Usar la de Coronel</span>
+                            </label>
+                          );
+                        })()}
                       </div>
                     </li>
                   );
@@ -484,6 +568,35 @@ function ResumenWeb({ web, fotos, setFotos }: { web: Record<string, EstadoCorone
       </p>
       <p className="text-xs text-suave">De la web se toman el costo de lista (sin el descuento de la oferta), los códigos de barras de cada modelo y los modelos; el artículo queda con Coronel como proveedor.</p>
       <label className="flex items-center gap-2"><input type="checkbox" className="size-4" checked={fotos} onChange={(x) => setFotos(x.target.checked)} /> Traer las fotos de Coronel a los que no tienen foto</label>
+    </section>
+  );
+}
+
+/** Marcas que trae la web y no tenemos: crearlas, usar una nuestra o dejarlos sin marca. Nunca se crea una sin verla acá. */
+function MarcasWeb({ lectura, marcas, cambiar }: {
+  lectura: Lectura; marcas: { id: number; nombre: string }[]; cambiar: (clave: string, usar: MarcaWeb["usar"]) => void;
+}) {
+  const cuantos = (clave: string) => Object.values(lectura.web ?? {}).filter((e) => e.estado === "ok" && claveMarca(e.a.marca) === clave).length;
+  const lista = Object.entries(lectura.marcasWeb);
+  return (
+    <section className="tarjeta space-y-2 p-3 text-sm" data-testid="coronel-marcas">
+      <p className="font-medium">{lista.length === 1 ? "Una marca de Coronel que no tenés cargada" : `${lista.length} marcas de Coronel que no tenés cargadas`}</p>
+      <p className="text-xs text-suave">Elegí si se crea, si es una de las tuyas escrita distinto, o si quedan sin marca. A los que ya tienen otra marca no se les cambia.</p>
+      <ul className="space-y-2">
+        {lista.map(([clave, m]) => (
+          <li key={clave} className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 font-medium">{m.nombre} <span className="font-normal text-suave">({cuantos(clave) === 1 ? "1 artículo" : `${cuantos(clave)} artículos`})</span></span>
+            <select className="campo w-auto py-1.5 text-sm" aria-label={`Marca ${m.nombre}`} value={String(m.usar)}
+              onChange={(e) => cambiar(clave, e.target.value === "crear" || e.target.value === "" ? e.target.value : Number(e.target.value))}>
+              <option value="crear">Crearla</option>
+              <option value="">Sin marca</option>
+              <optgroup label="Es una de las mías:">
+                {marcas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </optgroup>
+            </select>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -535,8 +648,10 @@ function Miniatura({ ficha }: { ficha: Pick<FichaCorta, "ruta_thumb"> }) {
   return <img src={urlFoto(ficha.ruta_thumb)} alt="" className="size-12 shrink-0 rounded-lg bg-crema object-contain" />;
 }
 
-function CamposNuevo({ f, listas, cambiar }: {
+function CamposNuevo({ f, listas, cambiar, pendiente }: {
   f: FilaNueva;
+  /** la marca de la web que se va a crear o asignar al cargar */
+  pendiente?: string;
   listas: { categorias: { id: number; nombre: string }[]; marcas: { id: number; nombre: string }[] };
   cambiar: (codigo: string, cambio: Partial<FilaNueva>) => void;
 }) {
@@ -550,7 +665,7 @@ function CamposNuevo({ f, listas, cambiar }: {
         <span className="min-w-0 flex-1">
           {listas.categorias.find((c) => c.id === f.categoria_id)?.nombre ?? "—"}
           {" · "}{precio === null ? "sin precio" : <strong>{moneda(precio)}</strong>}
-          {" · "}{listas.marcas.find((m) => m.id === f.marca_id)?.nombre ?? "sin marca"}
+          {" · "}{listas.marcas.find((m) => m.id === f.marca_id)?.nombre ?? (pendiente ?? "sin marca")}
         </span>
         <button className="btn-claro shrink-0 px-3 py-1 text-xs" onClick={() => setAbierto(true)}>Cambiar</button>
       </p>
@@ -574,7 +689,7 @@ function CamposNuevo({ f, listas, cambiar }: {
       </label>
       <label className="col-span-2">
         <span className="etiqueta-campo">Marca</span>
-        <select className="campo py-1.5 text-sm" value={f.marca_id ?? ""} onChange={(e) => cambiar(id, { marca_id: e.target.value ? Number(e.target.value) : null })}>
+        <select className="campo py-1.5 text-sm" value={f.marca_id ?? ""} onChange={(e) => cambiar(id, { marca_id: e.target.value ? Number(e.target.value) : null, marcaWeb: undefined, marcaDeWeb: false })}>
           <option value="">Sin marca</option>
           {listas.marcas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
         </select>
@@ -594,6 +709,7 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
         {hecho.web && <>
           De Coronel: se encontraron {hecho.web.encontrados}{hecho.web.barras ? `, se guardaron ${hecho.web.barras} códigos de barras` : ""}{hecho.web.fotos ? ` y ${hecho.web.fotos} fotos` : ""}.{" "}
           {hecho.web.fotosFallidas > 0 && <>{hecho.web.fotosFallidas} {hecho.web.fotosFallidas === 1 ? "foto no se pudo" : "fotos no se pudieron"} traer. </>}
+          {hecho.web.marcas > 0 && <>Se puso la marca a {hecho.web.marcas === 1 ? "1 artículo" : `${hecho.web.marcas} artículos`}{hecho.web.marcasNuevas.length ? ` (marcas nuevas: ${hecho.web.marcasNuevas.join(", ")})` : ""}. </>}
           {hecho.web.ocupados > 0 && <>{hecho.web.ocupados} {hecho.web.ocupados === 1 ? "código de barras ya era" : "códigos de barras ya eran"} de otro artículo y no se tocaron. </>}
         </>}
         {!!hecho.modelos && <>Se anotaron los modelos (columna «Adicional») en {hecho.modelos === 1 ? "1 artículo" : `${hecho.modelos} artículos`}. </>}

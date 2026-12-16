@@ -24,7 +24,7 @@ async function entrarComoAdmin(page: Page) {
 async function coronelFalso(route: Route) {
   const u = route.request().url();
   const cors = { "Access-Control-Allow-Origin": "*" };
-  const fila = (x: Record<string, unknown>) => ({ art_codtex: "JAC", art_codnum: `9${n}`, adi_codigo: "", adi_descri: "", art_fabdescri: "MARCA PRUEBA", precio: 4466, precioInicial: "6380.0000", ...x });
+  const fila = (x: Record<string, unknown>) => ({ art_codtex: "JAC", art_codnum: `9${n}`, adi_codigo: "", adi_descri: "", art_fabdescri: `MARCA CORONEL ${n}`, precio: 4466, precioInicial: "6380.0000", ...x });
   let articulos: unknown[] = [];
   if (u.includes(`/artic2/JAC/9${n}/`)) {
     articulos = [
@@ -76,16 +76,24 @@ test.describe("Factura de Coronel con la web del proveedor", () => {
     await set.getByTestId("coronel-opciones").getByRole("button", { name: /Es este/ }).click();
     await expect(set.getByTestId("coronel-info")).toContainText(`elegido: COLO8${n}`);
 
+    // la marca de Coronel no la tenemos: se ofrece crearla (una sola vez para los dos artículos)
+    const marcas = page.getByTestId("coronel-marcas");
+    await expect(marcas).toContainText(`MARCA CORONEL ${n} (2 artículos)`);
+    await expect(marcas.getByLabel(`Marca MARCA CORONEL ${n}`)).toHaveValue("crear");
+    await expect(perfume).toContainText(`MARCA CORONEL ${n} (nueva)`);
+
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: 2 nuevos/ }).click();
     const listo = page.getByTestId("factura-lista");
     await expect(listo).toContainText("De Coronel: se encontraron 2, se guardaron 3 códigos de barras y 3 fotos", { timeout: 30_000 });
+    await expect(listo).toContainText(`Se puso la marca a 2 artículos (marcas nuevas: MARCA CORONEL ${n})`);
 
     // el perfume: costo de lista (sin la oferta), venta sugerida ×2, foto y modelos
     await listo.getByRole("link", { name: new RegExp(`PERFUME DE PRUEBA ${n}`) }).click();
     await expect(page.getByLabel("Precio Costo (no se publica)")).toHaveValue("6380");
     await expect(page.getByLabel("Precio Venta")).toHaveValue("12800");
     await expect(page.getByRole("button", { name: /Ver la foto/ })).toHaveCount(2);
+    await expect(page.getByLabel("Marca")).toHaveValue(new RegExp(`MARCA CORONEL ${n}`, "i"));
 
     // Consultar precio lo encuentra por el código de barras de un modelo
     await page.goto(enPanel("/panel/consultar"));

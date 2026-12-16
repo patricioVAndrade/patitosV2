@@ -50,7 +50,7 @@ export function InfoCoronel({ e, nombre, elegir }: { e: EstadoCoronel | undefine
           <img src={a.fotos[0]} alt="" className="size-12 shrink-0 rounded-md bg-white object-contain" loading="lazy" />
         ) : <span className="grid size-12 shrink-0 place-items-center rounded-md bg-white text-[10px] text-suave">sin foto</span>}
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">✔ Coronel{e.elegido ? ` (elegido: ${a.codigo})` : ""} · lista {a.precioLista ? moneda(a.precioLista) : "sin precio"}</span>
+          <span className="block font-medium">✔ Coronel{e.elegido ? ` (elegido: ${a.codigo})` : ""}{a.marca ? ` · ${a.marca}` : ""} · lista {a.precioLista ? moneda(a.precioLista) : "sin precio"}</span>
           <span className="block">
             {a.barras.length ? `${a.barras.length} ${a.barras.length === 1 ? "código de barras" : "códigos de barras"}` : "sin código de barras"}
             {a.modelos.length > 0 && ` · modelos: ${a.modelos.map((m) => m.nombre).join(", ")}`}
