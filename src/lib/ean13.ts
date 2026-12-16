@@ -8,6 +8,19 @@ export function digitoEan13(doce: string): number {
   return (10 - (suma % 10)) % 10;
 }
 
+/**
+ * ¿Es un código de barras de producto que cierra con su dígito verificador? (EAN-8, UPC-A de 12,
+ * EAN-13 o GTIN-14: todos usan la misma cuenta). Sirve para descartar números mal leídos de una foto:
+ * si se cambia, falta o sobra un número, casi nunca cierra.
+ */
+export function codigoBarrasValido(codigo: string): boolean {
+  if (!/^(\d{8}|\d{12,14})$/.test(codigo)) return false;
+  const cuerpo = codigo.slice(0, -1);
+  // desde la derecha: ×3, ×1, ×3…
+  const suma = [...cuerpo].reverse().reduce((s, d, i) => s + Number(d) * (i % 2 ? 1 : 3), 0);
+  return (10 - (suma % 10)) % 10 === Number(codigo.at(-1));
+}
+
 export function esEan13(codigo: string): boolean {
   return /^\d{13}$/.test(codigo) && digitoEan13(codigo.slice(0, 12)) === Number(codigo[12]);
 }

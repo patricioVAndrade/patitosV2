@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { barrasEan13, digitoEan13, esEan13, franjasEan13 } from "@/lib/ean13";
+import { barrasEan13, codigoBarrasValido, digitoEan13, esEan13, franjasEan13 } from "@/lib/ean13";
 import { FORMATOS, hojasNecesarias, numerosEan, pdfEtiquetas, porHoja } from "@/lib/etiquetas";
 import { codigoInterno } from "@/lib/etiquetasLista";
 
@@ -56,4 +56,14 @@ describe("hojas de etiquetas", () => {
     // 4 salteadas + 31 etiquetas = 35 → 2 hojas de 24, más la lista
     expect(texto.match(/\/Type \/Page\b/g)).toHaveLength(3);
   });
+});
+
+test("código de barras válido: EAN-8, UPC-A, EAN-13 y GTIN-14 con su verificador", () => {
+  expect(codigoBarrasValido("96385074")).toBe(true);        // EAN-8
+  expect(codigoBarrasValido("036000291452")).toBe(true);    // UPC-A
+  expect(codigoBarrasValido("7798435050662")).toBe(true);   // EAN-13
+  expect(codigoBarrasValido("00012345678905")).toBe(true);  // GTIN-14
+  expect(codigoBarrasValido("7798435050663")).toBe(false);  // un número cambiado
+  expect(codigoBarrasValido("779843505066")).toBe(false);   // le falta uno
+  expect(codigoBarrasValido("77984350506")).toBe(false);    // 11 números: no es un código de producto
 });

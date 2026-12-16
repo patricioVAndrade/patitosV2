@@ -124,3 +124,17 @@ test("barrasDeDescripcion: otras formas de escribirlo", () => {
   expect(barrasDeDescripcion("MASA PLASTIC BARRA")).toEqual({ descripcion: "MASA PLASTIC BARRA", barras: null });
   expect(barrasDeDescripcion("CHOCOLATE C BARRA")).toEqual({ descripcion: "CHOCOLATE C BARRA", barras: null });
 });
+
+test("códigos de barras mal leídos de la foto: no cierran con el verificador y no se guardan", () => {
+  const f = facturaDeFotos([{
+    renglones: [
+      // un número cambiado (…662 → …663)
+      { codigo: "JAC 284427", descripcion: "PERFUME DE PRUEBA 50CC - C.Barra: 7798435050663", cantidad: 1, precio_unitario: 1000, total: 1000, codigo_barras: null },
+      // la columna mal leída, pero en la descripción está bien: vale la de la descripción
+      { codigo: "JAC 274597", descripcion: "PERFUME DE PRUEBA 5CC - C.Barra: 7798435050105", cantidad: 1, precio_unitario: 1000, total: 1000, codigo_barras: "779843505010" },
+    ],
+    total_factura: 2000,
+  }]);
+  expect(f.barras).toEqual({ JAC274597: "7798435050105" });
+  expect(f.dudosos).toEqual([{ codigo: "JAC284427", descripcion: "PERFUME DE PRUEBA 50CC", leido: "7798435050663" }]);
+});

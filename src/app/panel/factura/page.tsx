@@ -7,7 +7,7 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
 import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
-import { facturaDeFotos, type HojaLeida } from "@/lib/facturas/foto";
+import { facturaDeFotos, type Dudoso, type HojaLeida } from "@/lib/facturas/foto";
 import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { buscarTodos, esDeCoronel, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
@@ -29,6 +29,8 @@ type FilaExiste = { art: ArticuloFactura; item: ItemFacturaExiste; actualizar: b
 type MarcaWeb = { nombre: string; usar: "crear" | "" | number };
 type Lectura = {
   archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[]; barras: Record<string, string>;
+  /** códigos de barras leídos de la foto que no cierran con su dígito verificador (no se guardan) */
+  dudosos: Dudoso[];
   /** datos de la web del proveedor por código (sólo Coronel, por ahora); null = este proveedor no se busca */
   web: Record<string, EstadoCoronel> | null;
   /** precio sugerido con el costo de lista de la web */
@@ -37,7 +39,7 @@ type Lectura = {
   marcasWeb: Record<string, MarcaWeb>;
 };
 /** Factura leída de fotos, esperando que se elija el proveedor. */
-type DeFotos = { factura: Factura; barras: Record<string, string>; archivo: string; proveedor: string; otro: string };
+type DeFotos = { factura: Factura; barras: Record<string, string>; dudosos: Dudoso[]; archivo: string; proveedor: string; otro: string };
 
 /** Achica la foto para mandarla a leer: suficiente para la letra chica, liviana para el celular. */
 async function reducirParaLeer(archivo: File): Promise<Blob> {
@@ -120,10 +122,10 @@ export default function PaginaFactura() {
       const r = await fetch("/panel/factura/leer", { method: "POST", body: datos });
       const json = (await r.json().catch(() => ({}))) as { hojas?: HojaLeida[]; error?: string };
       if (!r.ok || !json.hojas) throw new FacturaIlegible(json.error ?? "No se pudo leer la foto. Probá de nuevo.");
-      const { barras, ...factura } = facturaDeFotos(json.hojas);
+      const { barras, dudosos, ...factura } = facturaDeFotos(json.hojas);
       if (!factura.renglones.length) throw new FacturaIlegible(factura.avisos[0] ?? "No se pudo leer ningún renglón.");
       const archivo = nombre ?? (archivos.length === 1 ? archivos[0]!.name : `${archivos.length} fotos`);
-      setDeFotos({ factura, barras, archivo, proveedor: proveedorParecido(factura.proveedor, listas?.proveedores ?? []), otro: "" });
+      setDeFotos({ factura, barras, dudosos, archivo, proveedor: proveedorParecido(factura.proveedor, listas?.proveedores ?? []), otro: "" });
     } catch (e) {
       setError(e instanceof FacturaIlegible ? e.message : `No pude leer la factura: ${mensajeError(e)}`);
     } finally {
@@ -137,7 +139,7 @@ export default function PaginaFactura() {
     if (nombre.length < 2) return avisar("Elegí de qué proveedor es la factura", "error");
     setLeyendo(true);
     try {
-      await analizar({ ...deFotos.factura, proveedor: nombre }, deFotos.archivo, deFotos.barras);
+      await analizar({ ...deFotos.factura, proveedor: nombre }, deFotos.archivo, deFotos.barras, deFotos.dudosos);
       setDeFotos(null);
     } catch (e) {
       setError(`No pude revisar la factura: ${mensajeError(e)}`);
@@ -146,7 +148,7 @@ export default function PaginaFactura() {
     }
   }
 
-  async function analizar(factura: Factura, archivo: string, barras: Record<string, string>) {
+  async function analizar(factura: Factura, archivo: string, barras: Record<string, string>, dudosos: Dudoso[] = []) {
     const articulos = agruparPorCodigo(factura.renglones);
     const { data, error } = await supabase.rpc("analizar_factura", {
       p_proveedor: factura.proveedor, p_numero: factura.numero,
@@ -172,7 +174,7 @@ export default function PaginaFactura() {
       }
     }
     const web = esDeCoronel(factura.proveedor) ? Object.fromEntries(articulos.map((a) => [a.codigo, { estado: "buscando" } as EstadoCoronel])) : null;
-    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, web, sugeridos: {}, marcasWeb: {} });
+    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, dudosos, web, sugeridos: {}, marcasWeb: {} });
     if (web) void buscarTodos(Object.keys(web), (codigo, e) => usarWeb(codigo, e));
   }
 
@@ -621,6 +623,17 @@ function Control({ lectura }: { lectura: Lectura }) {
           </ul>
         )}
       </div>
+      {lectura.dudosos.length > 0 && (
+        <div className="tarjeta border-amber-300 bg-amber-50 p-3 text-sm" data-testid="barras-dudosos">
+          <p className="font-medium">
+            {lectura.dudosos.length === 1 ? "Un código de barras se leyó mal" : `${lectura.dudosos.length} códigos de barras se leyeron mal`} y no se va{lectura.dudosos.length === 1 ? "" : "n"} a guardar
+          </p>
+          <p className="text-xs">No {lectura.dudosos.length === 1 ? "cierra" : "cierran"} con su último número (el verificador): seguro la foto confundió algún número.{lectura.web ? " Si el artículo está en la web de Coronel, sus códigos se traen de ahí." : " Se pueden escanear después desde la ficha."}</p>
+          <ul className="mt-1 list-disc pl-5 text-xs">
+            {lectura.dudosos.map((d) => <li key={d.codigo}>{d.descripcion}: se leyó {d.leido}</li>)}
+          </ul>
+        </div>
+      )}
       {analisis.ya_cargada && (
         <p className="tarjeta border-amber-300 bg-amber-50 p-3 text-sm" role="status">
           <strong>Ojo: esta factura ya se cargó</strong> el {fechaHora(analisis.ya_cargada.fecha)}{analisis.ya_cargada.usuario ? ` (${analisis.ya_cargada.usuario})` : ""}.

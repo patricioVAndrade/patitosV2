@@ -48,7 +48,7 @@ test.describe("Factura de Coronel con la web del proveedor", () => {
         proveedor: "Coronel Mayorista", numero: `0005-${n}`,
         renglones: [
           { codigo: `JAC 9${n}`, descripcion: `PERFUME DE PRUEBA ${n} 65CC`, adicional: "BELLA", cantidad: 2, precio_unitario: 4466, total: 8932, codigo_barras: null },
-          { codigo: `COLO 7${n}`, descripcion: `SET DE PRUEBA ${n} EN CAJA`, cantidad: 1, precio_unitario: 5398, total: 5398, codigo_barras: null },
+          { codigo: `COLO 7${n}`, descripcion: `SET DE PRUEBA ${n} EN CAJA`, cantidad: 1, precio_unitario: 5398, total: 5398, codigo_barras: "7790000000001" }, // mal leído
         ],
         total_factura: 14330,
       }] },
@@ -60,6 +60,9 @@ test.describe("Factura de Coronel con la web del proveedor", () => {
     const paso = page.getByTestId("factura-proveedor");
     await paso.getByLabel("Proveedor").selectOption("Coronel");
     await paso.getByRole("button", { name: "Seguir" }).click();
+
+    // un código de barras mal leído de la foto no se guarda (y se avisa)
+    await expect(page.getByTestId("barras-dudosos")).toContainText(`SET DE PRUEBA ${n} EN CAJA: se leyó 7790000000001`);
 
     // busca solo en la web de Coronel
     await expect(page.getByTestId("coronel-resumen")).toContainText("se encontraron 1 de 2");

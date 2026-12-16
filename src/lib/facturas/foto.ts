@@ -3,6 +3,7 @@
 // dar el total de cada renglón, y la suma de los renglones el total de la factura. Lo que no cierra
 // queda en los avisos, para mirarlo en la revisión antes de cargar nada.
 import type { Factura, RenglonFactura } from "./tipos";
+import { codigoBarrasValido } from "@/lib/ean13";
 
 /** Lo que el modelo devuelve por cada foto (una hoja de la factura). */
 export type HojaLeida = {
@@ -112,11 +113,15 @@ const redondear = (n: number) => Math.round(n * 100) / 100;
 const cierra = (a: number, b: number) => Math.abs(a - b) <= Math.max(2, Math.abs(b) * 0.005);
 const pesos = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
 
+/** Código de barras leído que no cierra con su dígito verificador: no se guarda. */
+export type Dudoso = { codigo: string; descripcion: string; leido: string };
+
 /** Junta las hojas leídas (una por foto) en una factura, con los controles. */
-export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<string, string> } {
+export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<string, string>; dudosos: Dudoso[] } {
   const avisos: string[] = [];
   const renglones: RenglonFactura[] = [];
   const barras: Record<string, string> = {};
+  const dudosos: Dudoso[] = [];
   let linea = 0;
   let totalDeclarado: number | null = null;
 
@@ -152,10 +157,12 @@ export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<s
           avisos.push(`Renglón ${linea} (${nombre}): ${cantidad} × $${pesos(costo)} no da el total de $${pesos(total)}. Revisalo con la factura.`);
         }
       }
-      // el de la columna, o si no el que venía escrito en la descripción
-      const cb = (r.codigo_barras ?? "").replace(/\D/g, "");
-      if (cb.length >= 8 && cb.length <= 14) barras[codigo] = cb;
-      else if (leida.barras) barras[codigo] = leida.barras;
+      // el de la columna, o si no el que venía escrito en la descripción; sólo si cierra el dígito
+      // verificador (un número mal leído guardaría un código equivocado)
+      const leidos = [(r.codigo_barras ?? "").replace(/\D/g, ""), leida.barras ?? ""].filter((x) => x.length >= 8 && x.length <= 14);
+      const bueno = leidos.find(codigoBarrasValido);
+      if (bueno) barras[codigo] = bueno;
+      else if (leidos.length) dudosos.push({ codigo, descripcion: nombre, leido: leidos[0]! });
       renglones.push({
         linea, codigo, descripcion: descripcion || codigo, adicional: r.adicional ? limpiar(r.adicional) || null : null,
         cantidad, costo: redondear(costo), total: redondear(total ?? cantidad * costo),
@@ -181,5 +188,6 @@ export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<s
     control: { renglonesDeclarados: totalDeclarado !== null && cierra(totalLeido, totalDeclarado) ? renglones.length : null, totalDeclarado, totalLeido },
     avisos,
     barras,
+    dudosos,
   };
 }
