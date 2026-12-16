@@ -351,6 +351,7 @@ export default function PaginaFactura() {
         if (pedidos.length) {
           const f = await traerFotos(supabase, pedidos, (h, t) => setProgreso(`Trayendo fotos de Coronel: ${h} de ${t}…`));
           web.fotos = f.fotos; web.fotosFallidas = f.fallidas;
+          if (f.motivo) avisar(`No se pudieron traer ${f.fallidas === 1 ? "1 foto" : `${f.fallidas} fotos`} de Coronel: ${f.motivo}`, "error");
         }
         setProgreso(null);
       }

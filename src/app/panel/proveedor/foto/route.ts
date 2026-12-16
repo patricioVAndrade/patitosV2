@@ -24,11 +24,22 @@ export async function GET(req: NextRequest) {
     return new NextResponse("Sólo fotos del proveedor", { status: 400 });
   }
 
+  // Su servidor de fotos también responde sin cifrar en el mismo puerto (el navegador las carga de las dos
+  // formas). Si por https no se puede (p. ej. el certificado no le sirve al servidor de Cloudflare), se
+  // prueba así: son fotos públicas de productos, y igual se controla que sea una imagen y su tamaño.
+  const pedir = (u: URL) => fetch(u, { headers: { "User-Agent": "PatitosBebe/1.0 (panel interno)" }, redirect: "error", signal: AbortSignal.timeout(15_000) });
   let r: Response;
   try {
-    r = await fetch(url, { headers: { "User-Agent": "PatitosBebe/1.0 (panel interno)" }, redirect: "error", signal: AbortSignal.timeout(15_000) });
-  } catch {
-    return new NextResponse("El proveedor no respondió", { status: 502 });
+    r = await pedir(url);
+  } catch (e1) {
+    try {
+      const sinCifrar = new URL(url);
+      sinCifrar.protocol = "http:";
+      r = await pedir(sinCifrar);
+    } catch (e2) {
+      const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 120);
+      return new NextResponse(`El proveedor no respondió (${motivo(e1)} / ${motivo(e2)})`, { status: 502 });
+    }
   }
   const tipo = r.headers.get("content-type") ?? "";
   if (!r.ok || !tipo.startsWith("image/")) return new NextResponse("No hay foto", { status: 404 });

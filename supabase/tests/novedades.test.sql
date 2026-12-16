@@ -124,6 +124,9 @@ select pg_temp.ok((select exists (select 1 from jsonb_array_elements(posibles_re
   'repetidos: nombre casi igual con los mismos números');
 select pg_temp.ok((select not exists (select 1 from jsonb_array_elements(posibles_repetidos('MOCHILA 9″ ESPALDA CAPIBARA PRUEBA', pg_temp.id('moch9'))) x where x ->> 'id' = pg_temp.id('moch11')::text)),
   'repetidos: 9″ y 11″ NO son repetidos (distintos números)');
+select pg_temp.ok(numeros_nombre('TABLA DE BARRENAR 84X56CM 3-8 EDAD X1 BESTWAY - 42049') = numeros_nombre('TABLA DE BARRENAR 84X56CM 3-8 EDAD')
+  and numeros_nombre('MUÑECA X UNIDAD') = numeros_nombre('MUÑECA') and numeros_nombre('BLOQUES X6') <> numeros_nombre('BLOQUES'),
+  'repetidos: «X1» y «X UNIDAD» no cuentan como número (los paquetes, sí)');
 select pg_temp.ok((select exists (select 1 from jsonb_array_elements(pares_repetidos(200) -> 'pares') x
                                    where (x -> 'a' ->> 'id', x -> 'b' ->> 'id') in ((pg_temp.id('wil_a')::text, pg_temp.id('wil_b')::text), (pg_temp.id('wil_b')::text, pg_temp.id('wil_a')::text)))),
   'repetidos: el par aparece en la lista para revisar');

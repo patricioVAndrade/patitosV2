@@ -98,8 +98,9 @@ export async function traerFotos(
   supabase: SupabaseClient<Database>,
   pedidos: { producto_id: string; fotos: string[] }[],
   progreso: (hechas: number, total: number) => void,
-): Promise<{ fotos: number; fallidas: number }> {
+): Promise<{ fotos: number; fallidas: number; motivo: string | null }> {
   let fotos = 0, fallidas = 0, hechas = 0;
+  let motivo: string | null = null;
   const total = pedidos.length;
   for (const p of pedidos) {
     const subidas: { ruta_thumb: string; ruta_full: string; ancho: number; alto: number }[] = [];
@@ -111,8 +112,9 @@ export async function traerFotos(
         const s = await subirFoto(supabase, comprimida);
         subidas.push(s);
         huellas.push({ ruta_thumb: s.ruta_thumb, huella: comprimida.huella });
-      } catch {
+      } catch (e) {
         fallidas++;
+        motivo ??= mensajeError(e);
       }
     }
     if (subidas.length) {
@@ -125,5 +127,5 @@ export async function traerFotos(
     }
     progreso(++hechas, total);
   }
-  return { fotos, fallidas };
+  return { fotos, fallidas, motivo };
 }
