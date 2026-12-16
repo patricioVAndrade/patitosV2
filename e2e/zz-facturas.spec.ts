@@ -65,7 +65,7 @@ test.describe("Panel: cargar desde factura", () => {
     // quedó oculto, con el código del proveedor, el costo y el precio corregido
     await lista.getByRole("link", { name: new RegExp(`ROBOT DE PRUEBA ${n}`) }).click();
     await expect(page.getByLabel("Nombre *")).toHaveValue(new RegExp(`ROBOT DE PRUEBA ${n}`));
-    await expect(page.getByText(`ZZT${n}`)).toBeVisible();
+    await expect(page.locator("li.chip", { hasText: `ZZT${n}` })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Oculto" })).toHaveAttribute("aria-checked", "true");
     await expect(page.locator("#costo")).toHaveValue("13250");
 
@@ -149,5 +149,41 @@ test.describe("Panel: cargar desde factura", () => {
     await page.getByRole("button", { name: "Ver" }).click();
     await expect(page.getByTestId("ficha-precio")).toContainText("ALFOMBRA PIANO MUSICAL");
   });
-});
 
+  test("foto con el código de barras dentro de la descripción y todo ya cargado: guarda sólo los códigos", async ({ page }) => {
+    const barras = `780${n}0002`.slice(0, 13);
+    await page.route("**/panel/factura/leer", (r) => r.fulfill({
+      json: {
+        hojas: [{
+          proveedor: "Coronel Mayorista", numero: `0003-${n}`,
+          renglones: [
+            // como las facturas nuevas de Coronel: «C.Barra:» al final del nombre, sin columna aparte
+            { codigo: "SBG 266465", descripcion: `ALFOMBRA PIANO MUSICAL 45X30CM - 57309 - C.Barra: ${barras}`, cantidad: 1, precio_unitario: 12100, total: 12100, codigo_barras: null },
+          ],
+          total_factura: 12100,
+        }],
+      },
+    }));
+    await entrarComoAdmin(page);
+    await page.goto(enPanel("/panel/factura"));
+    await page.getByTestId("fotos-factura").setInputFiles(FOTO);
+    const paso = page.getByTestId("factura-proveedor");
+    await expect(paso.or(page.getByTestId("factura-existentes"))).toBeVisible({ timeout: 15_000 });
+    if (await paso.isVisible()) {
+      await paso.getByLabel("Proveedor").selectOption("Coronel");
+      await paso.getByRole("button", { name: "Seguir" }).click();
+    }
+    await expect(page.getByTestId("factura-existentes")).toContainText(`cód. barras ${barras}`);
+    await expect(page.getByTestId("factura-existentes")).not.toContainText("C.BARRA");
+
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: /^Cargar: .*1 código de barras/ }).click();
+    await expect(page.getByTestId("factura-lista")).toContainText("Se guardó 1 código de barras");
+
+    await page.goto(enPanel("/panel/consultar"));
+    await page.getByRole("radio", { name: "Sin cámara" }).click();
+    await page.getByLabel("Código").fill(barras);
+    await page.getByRole("button", { name: "Ver" }).click();
+    await expect(page.getByTestId("ficha-precio")).toContainText("ALFOMBRA PIANO MUSICAL");
+  });
+});

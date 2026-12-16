@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { facturaDeFotos, jsonDeRespuesta, numeroIA, type HojaLeida } from "@/lib/facturas/foto";
+import { barrasDeDescripcion, facturaDeFotos, jsonDeRespuesta, numeroIA, type HojaLeida } from "@/lib/facturas/foto";
 
 // Respuestas de la IA inventadas, con las dos formas de factura que llegan en foto:
 // la de Coronel (código en dos partes y código de barras) y una con descuento y "P.U. Final".
@@ -93,4 +93,34 @@ describe("facturaDeFotos", () => {
   test("sin renglones: explica qué hacer", () => {
     expect(facturaDeFotos([{ renglones: [] }]).avisos[0]).toMatch(/Probá con otra foto/);
   });
+});
+
+test("código de barras dentro de la descripción (factura de Coronel con «C.Barra:»)", () => {
+  const f = facturaDeFotos([{
+    proveedor: "Coronel Mayorista", numero: null, total_factura: 13398 + 12171.6 + 5875.8,
+    renglones: [
+      // la IA lo dejó en la descripción
+      { codigo: "JAC 284427", descripcion: "PERFUME DE PRUEBA 50CC X1 JACTANS - 50662 - C.Barra: 7798435050662", cantidad: 3, precio_unitario: 4466, total: 13398, codigo_barras: null },
+      // la IA lo puso en su lugar y además lo dejó en el texto
+      { codigo: "JAC274597", descripcion: "PERFUME DE PRUEBA 5CC JACTANS - 50105 - C.Barra: 7798435050105", cantidad: 6, precio_unitario: 2028.6, total: 12171.6, codigo_barras: "7798435050105" },
+      // sin número después de «C.Barra:»
+      { codigo: "JAC274540", descripcion: "BODY SPLASH DE PRUEBA 65CC JACTANS - 99246 - C.Barra:", adicional: "Rapunzel", cantidad: 3, precio_unitario: 1958.6, total: 5875.8, codigo_barras: null },
+    ],
+  }]);
+  expect(f.barras).toEqual({ JAC284427: "7798435050662", JAC274597: "7798435050105" });
+  expect(f.renglones.map((r) => r.descripcion)).toEqual([
+    "PERFUME DE PRUEBA 50CC X1 JACTANS - 50662",
+    "PERFUME DE PRUEBA 5CC JACTANS - 50105",
+    "BODY SPLASH DE PRUEBA 65CC JACTANS - 99246",
+  ]);
+  expect(f.avisos).toEqual([]);
+});
+
+test("barrasDeDescripcion: otras formas de escribirlo", () => {
+  expect(barrasDeDescripcion("AUTO DE PRUEBA - EAN: 7790774424104")).toEqual({ descripcion: "AUTO DE PRUEBA", barras: "7790774424104" });
+  expect(barrasDeDescripcion("AUTO DE PRUEBA COD. BARRAS 7790774424104")).toEqual({ descripcion: "AUTO DE PRUEBA", barras: "7790774424104" });
+  expect(barrasDeDescripcion("PISTA 2 CARRILES 100CM")).toEqual({ descripcion: "PISTA 2 CARRILES 100CM", barras: null });
+  // nombres que terminan parecido no se tocan
+  expect(barrasDeDescripcion("MASA PLASTIC BARRA")).toEqual({ descripcion: "MASA PLASTIC BARRA", barras: null });
+  expect(barrasDeDescripcion("CHOCOLATE C BARRA")).toEqual({ descripcion: "CHOCOLATE C BARRA", barras: null });
 });

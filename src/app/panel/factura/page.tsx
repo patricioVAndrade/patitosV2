@@ -160,16 +160,19 @@ export default function PaginaFactura() {
     const vincular = n.filter((f) => typeof f.decision === "object");
     const costos = (lectura?.existentes ?? []).filter((f) => f.actualizar);
     const invalidos = crear.filter((f) => f.nombre.trim().length < 2 || f.nombre.trim().length > 200 || (f.precio.trim() !== "" && !(Number(numero(f.precio)) >= 0)));
-    return { crear, vincular, costos, invalidos, sinDecidir: n.filter((f) => f.item.estado === "parecido" && f.decision === "saltar").length };
+    // los que ya estaban y la factura trae su código de barras (se guarda si todavía no lo tienen)
+    const conBarras = (lectura?.existentes ?? []).filter((f) => lectura?.barras[f.art.codigo]);
+    return { crear, vincular, costos, conBarras, invalidos, sinDecidir: n.filter((f) => f.item.estado === "parecido" && f.decision === "saltar").length };
   }, [lectura]);
 
   async function cargar() {
     if (!lectura) return;
-    const { crear, vincular, costos } = resumen;
+    const { crear, vincular, costos, conBarras } = resumen;
     const partes = [
       crear.length && `crear ${crear.length} artículos nuevos (ocultos, sin foto)`,
       vincular.length && `sumarle el código a ${vincular.length} que ya estaban`,
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
+      conBarras.length && `guardar el código de barras de ${conBarras.length} que ya estaban (a los que no lo tengan)`,
     ].filter(Boolean);
     if (!window.confirm(`Se va a ${partes.join(", ")}.\n\n¿Seguimos?`)) return;
     setGuardando(true);
@@ -201,7 +204,7 @@ export default function PaginaFactura() {
 
   const parecidas = lectura?.nuevas.filter((f) => f.item.estado === "parecido") ?? [];
   const nuevas = lectura?.nuevas.filter((f) => f.item.estado === "nuevo") ?? [];
-  const algo = resumen.crear.length + resumen.vincular.length + resumen.costos.length;
+  const algo = resumen.crear.length + resumen.vincular.length + resumen.costos.length + resumen.conBarras.length;
 
   return (
     <div className="space-y-4">
@@ -340,6 +343,7 @@ export default function PaginaFactura() {
                         <Link href={`/panel/articulos/${p.id}`} className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
                         <p className="text-xs text-suave">
                           {p.sku}{p.estado !== "publicado" ? ` · ${p.estado === "archivado" ? "archivado" : "oculto"}` : ""} · ×{f.art.cantidad}
+                          {lectura.barras[f.art.codigo] && <> · <span data-testid="barras-leido">cód. barras {lectura.barras[f.art.codigo]}</span></>}
                         </p>
                         {cambio ? (
                           <label className="mt-1 flex items-center gap-2 text-xs">
@@ -369,6 +373,7 @@ export default function PaginaFactura() {
                 resumen.crear.length && `${resumen.crear.length} nuevos`,
                 resumen.vincular.length && `${resumen.vincular.length} con código`,
                 resumen.costos.length && `${resumen.costos.length} ${resumen.costos.length === 1 ? "costo" : "costos"}`,
+                resumen.conBarras.length && `${resumen.conBarras.length} ${resumen.conBarras.length === 1 ? "código de barras" : "códigos de barras"}`,
               ].filter(Boolean).join(" · ")}` : "No hay nada para cargar"}
             </button>
           </div>

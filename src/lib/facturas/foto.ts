@@ -30,12 +30,12 @@ Devolvé SOLO un JSON con esta forma:
   "renglones": [
     {
       "codigo": código del artículo del proveedor, sin espacios (si viene en dos partes como "COLO 281997", juntalas: "COLO281997"),
-      "descripcion": descripción tal como figura, sin los asteriscos del principio,
+      "descripcion": descripción tal como figura (si sigue en el renglón de abajo, todo junto), sin los asteriscos del principio,
       "adicional": columna de variante/color/modelo si existe, o null,
       "cantidad": cantidad (número),
       "precio_unitario": precio por unidad FINAL, ya con los descuentos (si hay columnas "P.Unit." y "P.U. Final", usá "P.U. Final"),
       "total": total del renglón (número),
-      "codigo_barras": código de barras EAN si hay una columna con él, o null
+      "codigo_barras": código de barras (EAN, de 8 a 14 dígitos), sólo los dígitos. Puede venir en una columna propia o dentro de la descripción, por ejemplo "… - C.Barra: 7798435050662" o "EAN 7790774424104". Si no figura, null
     }
   ],
   "total_factura": total final impreso al pie, o null si no se ve
@@ -95,6 +95,17 @@ export function jsonDeRespuesta(texto: string): HojaLeida {
   return JSON.parse(sinCerco.slice(desde, hasta + 1)) as HojaLeida;
 }
 
+/** Código de barras escrito dentro de la descripción: "C.Barra: 7798435050662", "Cód. barras 779…", "EAN: 779…". */
+const BARRA_EN_TEXTO = /\s*[-–]?\s*\b(?:C(?:[OÓ]D)?\.?\s*(?:DE\s+)?BARRAS?|EAN(?:[- ]?13)?)(?:\s*:\s*(\d[\d ]{6,16}\d)?|\s+(\d[\d ]{6,16}\d))\s*$/i;
+
+/** Separa el código de barras que viene al final de la descripción (y lo saca del nombre). */
+export function barrasDeDescripcion(texto: string): { descripcion: string; barras: string | null } {
+  const m = texto.match(BARRA_EN_TEXTO);
+  if (!m || m.index === undefined) return { descripcion: texto, barras: null };
+  const digitos = (m[1] ?? m[2] ?? "").replace(/\D/g, "");
+  return { descripcion: texto.slice(0, m.index).trim(), barras: digitos.length >= 8 && digitos.length <= 14 ? digitos : null };
+}
+
 const limpiar = (t: string) => t.replace(/^[*\s]+/, "").replace(/"/g, "″").replace(/\s+/g, " ").trim().toUpperCase();
 const redondear = (n: number) => Math.round(n * 100) / 100;
 /** ¿Dan lo mismo? Con margen para los centavos que redondea cada proveedor. */
@@ -113,7 +124,8 @@ export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<s
     for (const r of hoja.renglones ?? []) {
       linea++;
       const codigo = (r.codigo ?? "").toUpperCase().replace(/[^A-Z0-9\-/.]/g, "");
-      const descripcion = limpiar(r.descripcion ?? "");
+      const leida = barrasDeDescripcion(limpiar(r.descripcion ?? ""));
+      const descripcion = leida.descripcion;
       let cantidad = numeroIA(r.cantidad);
       let costo = numeroIA(r.precio_unitario);
       const total = numeroIA(r.total);
@@ -140,8 +152,10 @@ export function facturaDeFotos(hojas: HojaLeida[]): Factura & { barras: Record<s
           avisos.push(`Renglón ${linea} (${nombre}): ${cantidad} × $${pesos(costo)} no da el total de $${pesos(total)}. Revisalo con la factura.`);
         }
       }
+      // el de la columna, o si no el que venía escrito en la descripción
       const cb = (r.codigo_barras ?? "").replace(/\D/g, "");
       if (cb.length >= 8 && cb.length <= 14) barras[codigo] = cb;
+      else if (leida.barras) barras[codigo] = leida.barras;
       renglones.push({
         linea, codigo, descripcion: descripcion || codigo, adicional: r.adicional ? limpiar(r.adicional) || null : null,
         cantidad, costo: redondear(costo), total: redondear(total ?? cantidad * costo),
