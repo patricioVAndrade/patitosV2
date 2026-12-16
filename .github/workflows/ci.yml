@@ -47,7 +47,8 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        # la imagen oficial, desde el espejo público de AWS (Docker Hub a veces rechaza a los servidores de GitHub)
+        image: public.ecr.aws/docker/library/postgres:16
         env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: patitos }
         ports: ["54322:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
@@ -68,7 +69,8 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        # la imagen oficial, desde el espejo público de AWS (Docker Hub a veces rechaza a los servidores de GitHub)
+        image: public.ecr.aws/docker/library/postgres:16
         env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: patitos }
         ports: ["54322:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
