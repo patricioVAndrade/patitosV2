@@ -6,7 +6,7 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, urlFoto } from "@/lib/formato";
 import { distanciaHuellas, huellaDeFoto } from "@/lib/imagenes";
-import { articuloCoronel, bajarFotoCoronel, claveMarca, deAPocos, listaCoronel, type ArticuloCoronel, type EnListaCoronel } from "@/lib/proveedores/coronel";
+import { articuloCoronel, bajarFotoCoronel, deAPocos, marcaDeFabricante, listaCoronel, type ArticuloCoronel, type EnListaCoronel } from "@/lib/proveedores/coronel";
 import { cruzar, indexar, type Cruce, type Indice, type Nuestro, type Por } from "@/lib/proveedores/cruce";
 import { esDeCoronel, traerFotos } from "@/componentes/panel/CoronelFactura";
 
@@ -289,10 +289,16 @@ function Vincular({ datos, rehacer, avisar }: Props) {
         setProgreso(`Trayendo los datos de Coronel: ${++hechas} de ${aVincular.length}…`);
         return { ...x, a: typeof d === "object" ? d : null };
       });
-      const marcas = (await supabase.from("marcas").select("id,nombre")).data ?? [];
-      const marcaIgual = (nombre: string | null | undefined) => {
-        const c = claveMarca(nombre);
-        return c ? marcas.find((m) => claveMarca(m.nombre) === c)?.id ?? null : null;
+      // la marca: sólo si es seguro (una nuestra, o lo que ya se eligió para ese fabricante al cargar facturas)
+      const [mm, rr] = await Promise.all([
+        supabase.from("marcas").select("id,nombre"),
+        supabase.from("marcas_fabricante").select("fabricante,marca_id").eq("proveedor_id", datos.proveedorId),
+      ]);
+      const marcas = mm.data ?? [];
+      const recordadas = new Map((rr.data ?? []).map((x) => [x.fabricante, x.marca_id]));
+      const marcaSegura = (a: ArticuloCoronel | null) => {
+        const m = a ? marcaDeFabricante(a.marca, a.nombre, marcas, recordadas) : null;
+        return m?.tipo === "marca" ? m.id : null;
       };
       setProgreso("Guardando…");
       const r = await supabase.rpc("vincular_proveedor", {
@@ -301,7 +307,7 @@ function Vincular({ datos, rehacer, avisar }: Props) {
           producto_id: x.p.id, codigo: x.art.codigo,
           barras: [...new Set([...x.art.barras, ...(x.a?.barras ?? [])])],
           modelos: x.a?.modelos.map((m) => m.nombre) ?? [],
-          marca_id: x.p.marca_id ? null : marcaIgual(x.a?.marca),
+          marca_id: x.p.marca_id ? null : marcaSegura(x.a),
         })),
       });
       if (r.error) throw r.error;

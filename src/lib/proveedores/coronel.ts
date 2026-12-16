@@ -8,7 +8,7 @@
 // No pide usuario ni contraseña: alcanza con el número de cliente (el que figura en las facturas).
 // Pedidos de a uno, sólo de nuestros artículos: nunca se recorre todo su catálogo.
 
-import { limpio } from "@/lib/parecidos";
+import { limpio, marcaParecida } from "@/lib/parecidos";
 
 export const CORONEL = {
   nombre: "Coronel",
@@ -184,7 +184,7 @@ export async function deAPocos<T, R>(lista: T[], n: number, fn: (x: T, i: number
   return out;
 }
 
-/** Nombres que el proveedor pone como fabricante pero no son una marca. */
+/** Nombres que el proveedor pone como fabricante pero no son una marca (además de los que dicen «Coronel»). */
 const NO_ES_MARCA = new Set(["varios", "varias", "sinmarca", "sm", "generico", "generica", "importado", "importados", "otros", "otras", "nn"]);
 
 /**
@@ -193,7 +193,46 @@ const NO_ES_MARCA = new Set(["varios", "varias", "sinmarca", "sm", "generico", "
  */
 export function claveMarca(nombre: string | null | undefined): string | null {
   const c = limpio(nombre ?? "").replace(/ /g, "");
-  return c.length >= 2 && !NO_ES_MARCA.has(c) ? c : null;
+  // los que importa el mismo Coronel vienen como «CORONEL IMPORTACION» o «ALBERTO H. CORONEL»: sin marca
+  return c.length >= 2 && !NO_ES_MARCA.has(c) && !c.includes("coronel") ? c : null;
+}
+
+/** ¿Aparece `palabras` como palabras enteras dentro de `texto`? («juegos yuyu» contiene «yuyu») */
+const contiene = (texto: string, palabras: string) => !!palabras && ` ${limpio(texto)} `.includes(` ${limpio(palabras)} `);
+
+/** Qué marca le corresponde según el «fabricante» que da Coronel. */
+export type MarcaFabricante =
+  | { tipo: "marca"; id: number }
+  | { tipo: "sin" }
+  /** no la conocemos: se le pregunta a la persona (y se recuerda lo que elija) */
+  | { tipo: "preguntar"; clave: string; nombre: string; sugerida: number | "crear" | "" };
+
+/**
+ * La web de Coronel no tiene marca, tiene «fabricante»: a veces es la marca (BESTWAY), a veces el
+ * importador («SBG») o el mismo Coronel. Se decide, en orden:
+ *  1. lo que ya eligió la persona para ese fabricante (recordadas: clave → marca o null = sin marca);
+ *  2. una marca nuestra que se escribe igual, o que está dentro del nombre del fabricante («JUEGOS YUYU» → YUYU);
+ *  3. si no, se pregunta: se sugiere crearla sólo si el fabricante aparece en el nombre del artículo
+ *     («PILETA… BESTWAY - 51061»), una nuestra parecida, o sin marca.
+ * (La marca que figura en el nombre del artículo gana siempre: eso lo resuelve la carga de la factura.)
+ */
+export function marcaDeFabricante(
+  fabricante: string | null | undefined, nombreArticulo: string,
+  marcas: { id: number; nombre: string }[], recordadas: Map<string, number | null>,
+): MarcaFabricante {
+  const clave = claveMarca(fabricante);
+  if (!clave || !fabricante) return { tipo: "sin" };
+  if (recordadas.has(clave)) {
+    const id = recordadas.get(clave);
+    return id ? { tipo: "marca", id } : { tipo: "sin" };
+  }
+  const igual = marcas.find((m) => claveMarca(m.nombre) === clave);
+  if (igual) return { tipo: "marca", id: igual.id };
+  const dentro = marcas.filter((m) => limpio(m.nombre).replace(/ /g, "").length >= 3 && contiene(fabricante, m.nombre))
+    .sort((a, b) => b.nombre.length - a.nombre.length)[0];
+  if (dentro) return { tipo: "marca", id: dentro.id };
+  const parecida = marcas.find((m) => marcaParecida(m.nombre, fabricante));
+  return { tipo: "preguntar", clave, nombre: nombreMarca(fabricante), sugerida: parecida?.id ?? (contiene(nombreArticulo, fabricante) ? "crear" : "") };
 }
 
 /** El nombre con que se crearía la marca: como lo escribe el proveedor, en mayúsculas y sin espacios de más. */

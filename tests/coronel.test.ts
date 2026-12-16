@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { agruparCoronel, claveMarca, nombreMarca, partesCodigo, urlFotoCoronel, type RenglonCoronel } from "@/lib/proveedores/coronel";
+import { agruparCoronel, claveMarca, marcaDeFabricante, nombreMarca, partesCodigo, urlFotoCoronel, type RenglonCoronel } from "@/lib/proveedores/coronel";
 
 // Datos inventados con la forma que devuelve el servicio de Coronel
 const fila = (x: Partial<RenglonCoronel>): RenglonCoronel => ({
@@ -53,5 +53,25 @@ describe("Coronel", () => {
     expect(claveMarca("  ")).toBeNull();
     expect(claveMarca(null)).toBeNull();
     expect(nombreMarca("  di   toys ")).toBe("DI TOYS");
+  });
+
+  test("marca según el fabricante de Coronel", () => {
+    const marcas = [{ id: 1, nombre: "BESTWAY" }, { id: 2, nombre: "YUYU" }, { id: 3, nombre: "JULIANA" }, { id: 4, nombre: "DITOYS" }, { id: 5, nombre: "SEBIGUS" }];
+    const nada = new Map<string, number | null>();
+    const m = (fab: string, nombre = "ARTICULO DE PRUEBA", rec = nada) => marcaDeFabricante(fab, nombre, marcas, rec);
+    // lo que importa el mismo Coronel: sin marca
+    expect(m("CORONEL IMPORTACION")).toEqual({ tipo: "sin" });
+    expect(m("ALBERTO H. CORONEL")).toEqual({ tipo: "sin" });
+    // una nuestra igual, o adentro del nombre del fabricante
+    expect(m("Bestway")).toEqual({ tipo: "marca", id: 1 });
+    expect(m("JUEGOS YUYU")).toEqual({ tipo: "marca", id: 2 });
+    expect(m("JUEGOS Y JUGUETES- JULIANA")).toEqual({ tipo: "marca", id: 3 });
+    // lo que ya se eligió: gana (también «sin marca»)
+    expect(m("SBG", "PISTOLA LANZA AGUA", new Map([["sbg", 5]]))).toEqual({ tipo: "marca", id: 5 });
+    expect(m("BESTWAY", "PILETA", new Map([["bestway", null]]))).toEqual({ tipo: "sin" });
+    // desconocida: crearla sólo si está en el nombre del artículo; si no, sin marca (o una parecida)
+    expect(m("INTEX", "PILETA INFLABLE 3 ANILLOS INTEX - 59421")).toEqual({ tipo: "preguntar", clave: "intex", nombre: "INTEX", sugerida: "crear" });
+    expect(m("SBG", "PISTOLA LANZA AGUA RIVER PLATE")).toEqual({ tipo: "preguntar", clave: "sbg", nombre: "SBG", sugerida: "" });
+    expect(m("DITOY", "PERFUME")).toEqual({ tipo: "preguntar", clave: "ditoy", nombre: "DITOY", sugerida: 4 });
   });
 });

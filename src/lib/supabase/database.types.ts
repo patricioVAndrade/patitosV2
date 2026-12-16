@@ -176,6 +176,7 @@ export type Database = {
       formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
       codigos_no_encontrados: Tabla<{ codigo: string; veces: number; ultima_vez: string }, "codigo">;
       tarjetas: Tabla<{ producto_id: string; ruta: string; firma: string; creada: string }, "producto_id" | "ruta" | "firma">;
+      marcas_fabricante: Tabla<{ proveedor_id: number; fabricante: string; marca_id: number | null; actualizado: string }, "proveedor_id" | "fabricante">;
     };
     Views: {
       v_catalogo: { Row: ItemCatalogo; Relationships: [] };

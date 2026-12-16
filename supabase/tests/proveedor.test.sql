@@ -79,8 +79,15 @@ select pg_temp.ok((select marca_id from productos where id = (select id from a w
 select pg_temp.ok((vincular_proveedor((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), jsonb_build_array(jsonb_build_object('producto_id', (select id from a where n = 'uno'), 'marca_id', (select ids[2] from m), 'pisar_marca', true))) ->> 'marcas')::int = 1, 'la cambia si la persona lo eligió: cuenta');
 select pg_temp.ok((select marca_id from productos where id = (select id from a where n = 'uno')) = (select ids[2] from m), 'la cambia si la persona lo eligió');
 
+-- lo elegido para cada fabricante se recuerda (el personal lo guarda y lo lee)
+insert into marcas_fabricante (proveedor_id, fabricante, marca_id)
+values ((select id from proveedores where nombre = 'PROVEEDOR PRUEBA VINCULAR'), 'fabprueba', (select ids[1] from m));
+select pg_temp.ok((select marca_id from marcas_fabricante where fabricante = 'fabprueba') = (select ids[1] from m), 'recuerda la marca elegida para un fabricante');
+select pg_temp.falla($$insert into marcas_fabricante (proveedor_id, fabricante) values (1, 'Con Espacios')$$, '23514', 'la clave del fabricante va sin mayúsculas ni espacios');
+
 reset role;
 select pg_temp.como(null);
+select pg_temp.falla($$select count(*) from marcas_fabricante$$, '42501', 'anónimo no ve las marcas por fabricante');
 select pg_temp.falla($$select vincular_proveedor(1::smallint, '[]')$$, '42501', 'anónimo no vincula');
 select pg_temp.falla($$select crear_marcas(array['NADA'])$$, '42501', 'anónimo no crea marcas');
 
