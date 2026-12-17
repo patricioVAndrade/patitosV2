@@ -75,8 +75,14 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const m = (e as Error).message ?? "";
     console.error("factura-foto", m);
-    if (/neuron|limit|quota|429|4006/i.test(m)) {
-      return NextResponse.json({ error: "Se terminó el cupo gratis de lectura de hoy. Se renueva a las 21 h (hora de Argentina)." }, { status: 429 });
+    const detalle = m.slice(0, 160);
+    // cupo diario gratis terminado (Cloudflare: 4006, «daily free allocation» de «neurons»)
+    if (/4006|daily free allocation|neurons/i.test(m)) {
+      return NextResponse.json({ error: `Se terminó el cupo gratis de lectura de hoy. Se renueva a las 21 h (hora de Argentina). (${detalle})` }, { status: 429 });
+    }
+    // muchos pedidos o sin capacidad en ese momento: es pasajero
+    if (/3040|capacity|too many|rate limit/i.test(m)) {
+      return NextResponse.json({ error: `La IA está ocupada en este momento. Probá de nuevo en un minuto. (${detalle})` }, { status: 503 });
     }
     // tardó demasiado (hoja con muchos renglones): el panel la vuelve a mandar partida en dos
     const demorada = /timeout|timed out|3046|3007|408|tiempo/i.test(m);
