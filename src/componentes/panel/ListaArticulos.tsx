@@ -32,18 +32,22 @@ const FILTROS = [
   { v: "sinbarras", t: "Sin código de barras" },
   { v: "sinprecio", t: "Sin precio" },
   { v: "sinmarca", t: "Sin marca" },
+  { v: "sinproveedor", t: "Sin proveedor" },
   { v: "ofertas", t: "Ofertas" },
 ];
 const POR_PAGINA = 40;
 
-export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas }: {
+export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas, proveedores = [], proveedorInicial = "" }: {
   filtroInicial: string; textoInicial: string; categorias: { id: number; nombre: string }[]; marcas: { id: number; nombre: string }[];
+  proveedores?: { id: number; nombre: string }[]; proveedorInicial?: string;
 }) {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const router = useRouter();
   const [filtro, setFiltro] = useState(filtroInicial);
   const [texto, setTexto] = useState(textoInicial);
+  // "" = todos los proveedores; si no, el id del proveedor elegido (se combina con los demás filtros)
+  const [proveedor, setProveedor] = useState(proveedorInicial);
   const [filas, setFilas] = useState<Fila[]>([]);
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
@@ -58,11 +62,13 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
       .range(desde, desde + POR_PAGINA - 1);
     if (filtro === "ocultos") q = q.neq("estado", "publicado");
     // los que «faltan» cuentan todo lo que no está archivado (igual que los números del Inicio)
-    if (["agotados", "sinfoto", "sinbarras", "sinmarca"].includes(filtro)) q = q.neq("estado", "archivado");
+    if (["agotados", "sinfoto", "sinbarras", "sinmarca", "sinproveedor"].includes(filtro)) q = q.neq("estado", "archivado");
     if (filtro === "agotados") q = q.eq("disponibilidad", "agotado");
     if (filtro === "pocas") q = q.eq("disponibilidad", "pocas");
     if (filtro === "sinprecio") q = q.is("precio", null);
     if (filtro === "sinmarca") q = q.is("marca_id", null);
+    if (filtro === "sinproveedor") q = q.is("proveedor_id", null);
+    else if (proveedor) q = q.eq("proveedor_id", Number(proveedor));
     if (filtro === "ofertas") q = q.eq("en_oferta", true);
     // campos calculados en la base (sin_foto / sin_barras)
     if (filtro === "sinfoto") q = q.filter("sin_foto", "is", true);
@@ -74,7 +80,7 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
     const nuevas = (data ?? []) as unknown as Fila[];
     setFilas((f) => (desde === 0 ? nuevas : [...f, ...nuevas]));
     setTotal(count ?? 0);
-  }, [supabase, filtro, texto, avisar]);
+  }, [supabase, filtro, proveedor, texto, avisar]);
 
   useEffect(() => {
     const t = setTimeout(() => { setSeleccion(new Set()); cargar(0); }, texto ? 350 : 0);
@@ -106,9 +112,18 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
       </label>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
         {FILTROS.map((x) => (
-          <button key={x.v} role="tab" aria-selected={filtro === x.v} onClick={() => setFiltro(x.v)} className={filtro === x.v ? "chip chip-activo" : "chip"}>{x.t}</button>
+          <button key={x.v} role="tab" aria-selected={filtro === x.v} onClick={() => { setFiltro(x.v); if (x.v === "sinproveedor") setProveedor(""); }} className={filtro === x.v ? "chip chip-activo" : "chip"}>{x.t}</button>
         ))}
       </div>
+      {proveedores.length > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-suave">Proveedor:</span>
+          <select aria-label="Ver solo artículos de un proveedor" value={proveedor} onChange={(e) => { setProveedor(e.target.value); if (e.target.value && filtro === "sinproveedor") setFiltro(""); }} className={`campo w-auto py-1 ${proveedor ? "border-coral" : ""}`}>
+            <option value="">Todos</option>
+            {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+        </label>
+      )}
 
       {seleccion.size > 0 && (
         <div className="sticky top-12 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-tinta p-2 text-sm text-white md:top-2" data-testid="barra-lote">

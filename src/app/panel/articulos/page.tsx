@@ -11,11 +11,12 @@ function Articulos() {
   const sp = useSearchParams();
   const { datos } = useCargar(async () => {
     const s = supabaseNavegador();
-    const [cats, marcas] = await Promise.all([
+    const [cats, marcas, provs] = await Promise.all([
       s.from("categorias").select("id,nombre").eq("activa", true).order("orden"),
       s.from("marcas").select("id,nombre").eq("activa", true).order("nombre"),
+      s.from("proveedores").select("id,nombre").order("nombre"),
     ]);
-    return { categorias: cats.data ?? [], marcas: marcas.data ?? [] };
+    return { categorias: cats.data ?? [], marcas: marcas.data ?? [], proveedores: provs.data ?? [] };
   });
   return (
     <div className="space-y-3">
@@ -23,7 +24,7 @@ function Articulos() {
         <h1 className="text-xl font-semibold">Artículos</h1>
         <Link href="/panel/articulos/nuevo" className="btn-primario"><IconoMas className="size-4" /> Nuevo</Link>
       </div>
-      {datos && <ListaArticulos filtroInicial={sp.get("f") ?? ""} textoInicial={sp.get("q") ?? ""} categorias={datos.categorias} marcas={datos.marcas} />}
+      {datos && <ListaArticulos filtroInicial={sp.get("f") ?? ""} textoInicial={sp.get("q") ?? ""} categorias={datos.categorias} marcas={datos.marcas} proveedores={datos.proveedores} proveedorInicial={sp.get("prov") ?? ""} />}
     </div>
   );
 }
