@@ -10,8 +10,18 @@ import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDeP
 import { facturaDeFotos, PARTE_ABAJO, PARTE_ARRIBA, unirMitades, type Dudoso, type HojaLeida } from "@/lib/facturas/foto";
 import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
-import { buscarTodos, esDeCoronel, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
+import { buscarTodos, buscarTodosDyg, esDeCoronel, esDeDyg, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
 import { claveMarca, marcaDeFabricante, type ArticuloCoronel, type MarcaFabricante } from "@/lib/proveedores/coronel";
+
+/** DyG no dice la marca aparte: va dentro del nombre ("BINGO 2734 DITOYS"). Se usa sólo si es una de las nuestras. */
+function marcaEnNombre(nombre: string, marcas: { id: number; nombre: string }[]): MarcaFabricante {
+  const palabras = nombre.split(/[^A-Za-zÑñ0-9&]+/).map((p) => claveMarca(p)).filter(Boolean);
+  const m = marcas.find((x) => {
+    const c = claveMarca(x.nombre);
+    return !!c && c.length >= 4 && palabras.includes(c);
+  });
+  return m ? { tipo: "marca", id: m.id } : { tipo: "sin" };
+}
 import { limpio } from "@/lib/parecidos";
 import type { AnalisisFactura, FichaCorta, ItemFacturaExiste, ItemFacturaNuevo, ResultadoCargaFactura } from "@/lib/supabase/database.types";
 
@@ -33,6 +43,8 @@ type Lectura = {
   dudosos: Dudoso[];
   /** datos de la web del proveedor por código (sólo Coronel, por ahora); null = este proveedor no se busca */
   web: Record<string, EstadoCoronel> | null;
+  /** de qué web: «Coronel» o «DyG» */
+  webNombre: string;
   /** precio sugerido con el costo de lista de la web */
   sugeridos: Record<string, number | null>;
   /** marcas de la web que no tenemos, por clave (ver claveMarca) */
@@ -81,7 +93,8 @@ const numero = (t: string) => (t.trim() === "" ? null : Number(t.replace(/\./g, 
 /** El costo a usar: el precio de lista de la web del proveedor (sin el descuento de la oferta, que vence), o el de la factura. */
 const costoDe = (l: Pick<Lectura, "web">, art: ArticuloFactura) => {
   const e = l.web?.[art.codigo];
-  return e?.estado === "ok" && e.a.precioLista ? e.a.precioLista : art.costo;
+  // en DyG el costo es el de la factura (su lista no tiene el 10% de descuento)
+  return e?.estado === "ok" && e.a.precioLista && e.a.fuente !== "dyg" ? e.a.precioLista : art.costo;
 };
 const cambioCosto = (f: FilaExiste, costo: number) => f.item.producto.costo === null || Math.abs(Number(f.item.producto.costo) - costo) >= 1;
 
@@ -204,23 +217,25 @@ export default function PaginaFactura() {
         });
       }
     }
-    const web = esDeCoronel(factura.proveedor) ? Object.fromEntries(articulos.map((a) => [a.codigo, { estado: "buscando" } as EstadoCoronel])) : null;
+    const conWebDe = esDeCoronel(factura.proveedor) ? "Coronel" : esDeDyg(factura.proveedor) ? "DyG" : null;
+    const web = conWebDe ? Object.fromEntries(articulos.map((a) => [a.codigo, { estado: "buscando" } as EstadoCoronel])) : null;
     if (web) {
       const r = await supabase.from("marcas_fabricante").select("fabricante,marca_id").eq("proveedor_id", data.proveedor_id);
       recordadas.current = new Map((r.data ?? []).map((x) => [x.fabricante, x.marca_id]));
     }
-    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, dudosos, web, sugeridos: {}, marcasWeb: {} });
-    if (web) void buscarTodos(Object.keys(web), (codigo, e) => usarWeb(codigo, e));
+    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, dudosos, web, webNombre: conWebDe ?? "", sugeridos: {}, marcasWeb: {} });
+    if (web) void (conWebDe === "DyG" ? buscarTodosDyg : buscarTodos)(Object.keys(web), (codigo, e) => usarWeb(codigo, e));
   }
 
   /** La marca según el «fabricante» de la web de Coronel (ver marcaDeFabricante). */
   const marcaWeb = (e: EstadoCoronel | undefined): MarcaFabricante =>
+    e?.estado === "ok" && e.a.fuente === "dyg" ? marcaEnNombre(e.a.nombre, listas?.marcas ?? []) :
     e?.estado === "ok" ? marcaDeFabricante(e.a.marca, e.a.nombre, listas?.marcas ?? [], recordadas.current) : { tipo: "sin" };
 
   /** Llegó lo de la web del proveedor para un código: costo de lista, precio sugerido, marca y si cambió el costo. */
   async function usarWeb(codigo: string, e: EstadoCoronel) {
     let sugerido: number | null = null;
-    if (e.estado === "ok" && e.a.precioLista) {
+    if (e.estado === "ok" && e.a.precioLista && e.a.fuente !== "dyg") {
       const r = await supabase.rpc("precio_sugerido", { p_costo: e.a.precioLista });
       sugerido = r.data ?? null;
     }
@@ -288,7 +303,7 @@ export default function PaginaFactura() {
     const partes = [
       aCrear.length && `crear ${aCrear.length === 1 ? "la marca" : "las marcas"} ${aCrear.map((c) => lectura.marcasWeb[c]!.nombre).join(", ")}`,
       crear.length && `crear ${crear.length === 1 ? "1 artículo nuevo" : `${crear.length} artículos nuevos`} (ocultos hasta que los publiques; ${
-        conFotoWeb === 0 ? "sin foto" : conFotoWeb === crear.length ? "con la foto de Coronel" : `${conFotoWeb} con la foto de Coronel y ${crear.length - conFotoWeb} sin foto`})`,
+        conFotoWeb === 0 ? "sin foto" : conFotoWeb === crear.length ? `con la foto de ${lectura.webNombre}` : `${conFotoWeb} con la foto de ${lectura.webNombre} y ${crear.length - conFotoWeb} sin foto`})`,
       vincular.length && `sumarle el código a ${vincular.length} que ya estaban`,
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
       conBarras.length && `guardar el código de barras de ${conBarras.length} que ya estaban (a los que no lo tengan)`,
@@ -361,9 +376,9 @@ export default function PaginaFactura() {
       });
       const noEncontrados = todos.filter((x) => lectura.web![x.art.codigo]?.estado !== "ok").map((x) => x.art.descripcion);
       const conMarca = crear.filter((f) => f.marca_id === null && marcaDe(f.marcaWeb)).length + crear.filter((f) => f.marca_id !== null && f.marcaDeWeb).length;
-      web = { encontrados: conWeb.length, noEncontrados, barras: 0, ocupados: 0, fotos: 0, fotosFallidas: 0, marcas: conMarca, marcasNuevas: aCrear.map((c) => lectura.marcasWeb[c]!.nombre) };
+      web = { proveedor: lectura.webNombre, encontrados: conWeb.length, noEncontrados, barras: 0, ocupados: 0, fotos: 0, fotosFallidas: 0, marcas: conMarca, marcasNuevas: aCrear.map((c) => lectura.marcasWeb[c]!.nombre) };
       if (conWeb.length) {
-        setProgreso("Guardando los datos de Coronel…");
+        setProgreso(`Guardando los datos de ${lectura.webNombre}…`);
         const r = await supabase.rpc("vincular_proveedor", {
           p_proveedor: lectura.analisis.proveedor_id!,
           p_items: conWeb.map((x) => ({
@@ -372,13 +387,13 @@ export default function PaginaFactura() {
             marca_id: marcaDeArticulo(x.a), pisar_marca: !!x.pisar,
           })),
         });
-        if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los datos de Coronel: ${mensajeError(r.error)}`, "error");
+        if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los datos de ${lectura.webNombre}: ${mensajeError(r.error)}`, "error");
         else { web.barras = r.data.barras; web.ocupados = r.data.ocupados.length; web.marcas += r.data.marcas; }
         // fotos: a los que no tienen ninguna (los nuevos, y los que ya estaban sin foto)
         const sinFoto = new Set([...data.creados.map((c) => c.id), ...lectura.existentes.filter((f) => !f.item.producto.ruta_thumb).map((f) => f.item.producto.id)]);
         const pedidos = fotosWeb ? conWeb.filter((x) => sinFoto.has(x.id) && x.a.fotos.length).map((x) => ({ producto_id: x.id, fotos: x.a.fotos })) : [];
         if (pedidos.length) {
-          const f = await traerFotos(supabase, pedidos, (h, t) => setProgreso(`Trayendo fotos de Coronel: ${h} de ${t}…`));
+          const f = await traerFotos(supabase, pedidos, (h, t) => setProgreso(`Trayendo fotos de ${lectura.webNombre}: ${h} de ${t}…`));
           web.fotos = f.fotos; web.fotosFallidas = f.fallidas;
           if (f.motivo) console.warn("fotos de Coronel:", f.motivo);
         }
@@ -464,7 +479,7 @@ export default function PaginaFactura() {
       {lectura && listas && (
         <>
           <Control lectura={lectura} />
-          {lectura.web && <ResumenWeb web={lectura.web} fotos={fotosWeb} setFotos={setFotosWeb} />}
+          {lectura.web && <ResumenWeb web={lectura.web} fotos={fotosWeb} setFotos={setFotosWeb} proveedor={lectura.webNombre} />}
           {lectura.web && Object.keys(lectura.marcasWeb).length > 0 && (
             <MarcasWeb lectura={lectura} marcas={listas.marcas} cambiar={cambiarMarcaWeb} />
           )}
@@ -477,7 +492,7 @@ export default function PaginaFactura() {
                 {parecidas.map((f) => (
                   <li key={f.art.codigo} className="tarjeta space-y-2 p-3">
                     <Renglon art={f.art} />
-                    {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} />}
+                    {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} />}
                     {f.item.parecidos.map((p) => (
                       <label key={p.id} className={`flex items-center gap-3 rounded-xl border p-2 ${typeof f.decision === "object" && f.decision.vincular === p.id ? "border-coral bg-coral/5" : "border-borde"}`}>
                         <input type="radio" name={`d-${f.art.codigo}`} checked={typeof f.decision === "object" && f.decision.vincular === p.id}
@@ -519,7 +534,7 @@ export default function PaginaFactura() {
                         onChange={(e) => cambiarNueva(f.art.codigo, { decision: e.target.checked ? "crear" : "saltar" })} aria-label={`Crear ${f.art.descripcion}`} />
                       <Renglon art={f.art} nombre={f.nombre} />
                     </label>
-                    {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} />}
+                    {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} />}
                     {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} pendiente={textoMarcaWeb(f)} />}
                   </li>
                 ))}
@@ -564,7 +579,7 @@ export default function PaginaFactura() {
                         ) : (
                           <p className="mt-1 text-xs text-suave">Mismo costo ({moneda(costo)})</p>
                         )}
-                        {lectura.web && <div className="mt-1"><InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} /></div>}
+                        {lectura.web && <div className="mt-1"><InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} /></div>}
                         {(() => {
                           // tiene una marca distinta a la de Coronel: no se pisa, salvo que se elija
                           const m = marcaWeb(lectura.web?.[f.art.codigo]);
@@ -605,7 +620,7 @@ export default function PaginaFactura() {
 }
 
 /** Cuánto se encontró en la web del proveedor (mientras busca, avanza solo). */
-function ResumenWeb({ web, fotos, setFotos }: { web: Record<string, EstadoCoronel>; fotos: boolean; setFotos: (v: boolean) => void }) {
+function ResumenWeb({ web, fotos, setFotos, proveedor }: { web: Record<string, EstadoCoronel>; fotos: boolean; setFotos: (v: boolean) => void; proveedor: string }) {
   const e = Object.values(web);
   const buscando = e.filter((x) => x.estado === "buscando").length;
   const ok = e.filter((x) => x.estado === "ok").length;
@@ -613,11 +628,13 @@ function ResumenWeb({ web, fotos, setFotos }: { web: Record<string, EstadoCorone
   return (
     <section className="tarjeta space-y-2 p-3 text-sm" data-testid="coronel-resumen">
       <p className="font-medium">
-        {buscando ? `Buscando en la web de Coronel… ${e.length - buscando} de ${e.length}` : `Coronel: se encontraron ${ok} de ${e.length}`}
+        {buscando ? `Buscando en la web de ${proveedor}… ${e.length - buscando} de ${e.length}` : `${proveedor}: se encontraron ${ok} de ${e.length}`}
         {!buscando && no > 0 && <span className="font-normal text-amber-800"> · {no} no {no === 1 ? "aparece" : "aparecen"} (se cargan con los datos de la factura)</span>}
       </p>
-      <p className="text-xs text-suave">De la web se toman el costo de lista (sin el descuento de la oferta), los códigos de barras de cada modelo y los modelos; el artículo queda con Coronel como proveedor.</p>
-      <label className="flex items-center gap-2"><input type="checkbox" className="size-4" checked={fotos} onChange={(x) => setFotos(x.target.checked)} /> Traer las fotos de Coronel a los que no tienen foto</label>
+      <p className="text-xs text-suave">{proveedor === "DyG"
+        ? "De la web de DyG se toman la foto y la marca (si está en el nombre). El costo es el de la factura, con el descuento. DyG no publica códigos de barras: se escanean al recibir."
+        : "De la web se toman el costo de lista (sin el descuento de la oferta), los códigos de barras de cada modelo y los modelos; el artículo queda con Coronel como proveedor."}</p>
+      <label className="flex items-center gap-2"><input type="checkbox" className="size-4" checked={fotos} onChange={(x) => setFotos(x.target.checked)} /> Traer las fotos de {proveedor} a los que no tienen foto</label>
     </section>
   );
 }
@@ -771,8 +788,8 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
         {hecho.vinculados > 0 && <>{hecho.vinculados} ya cargados ahora tienen el código del proveedor. </>}
         {hecho.costos > 0 && <>Se actualizó el costo de {hecho.costos}. </>}
         {hecho.web && <>
-          De Coronel: se encontraron {hecho.web.encontrados}{hecho.web.barras ? `, se guardaron ${hecho.web.barras} códigos de barras` : ""}{hecho.web.fotos ? ` y ${hecho.web.fotos} fotos` : ""}.{" "}
-          {hecho.web.fotosFallidas > 0 && <>{hecho.web.fotosFallidas === 1 ? "1 foto no se pudo" : `${hecho.web.fotosFallidas} fotos no se pudieron`} traer sola{hecho.web.fotosFallidas === 1 ? "" : "s"} (el servidor de fotos de Coronel no lo permite): en cada artículo aparecen sus «Fotos de Coronel» para copiarlas y pegarlas. </>}
+          De {hecho.web.proveedor}: se encontraron {hecho.web.encontrados}{hecho.web.barras ? `, se guardaron ${hecho.web.barras} códigos de barras` : ""}{hecho.web.fotos ? ` y ${hecho.web.fotos} fotos` : ""}.{" "}
+          {hecho.web.fotosFallidas > 0 && <>{hecho.web.fotosFallidas === 1 ? "1 foto no se pudo" : `${hecho.web.fotosFallidas} fotos no se pudieron`} traer sola{hecho.web.fotosFallidas === 1 ? "" : "s"} (el servidor de fotos de {hecho.web.proveedor} no lo permitió): en cada artículo aparecen sus «Fotos de Coronel» para copiarlas y pegarlas. </>}
           {hecho.web.marcas > 0 && <>Se puso la marca a {hecho.web.marcas === 1 ? "1 artículo" : `${hecho.web.marcas} artículos`}{hecho.web.marcasNuevas.length ? ` (marcas nuevas: ${hecho.web.marcasNuevas.join(", ")})` : ""}. </>}
           {hecho.web.ocupados > 0 && <>{hecho.web.ocupados} {hecho.web.ocupados === 1 ? "código de barras ya era" : "códigos de barras ya eran"} de otro artículo y no se tocaron. </>}
         </>}
@@ -786,8 +803,8 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
       )}
       {!!hecho.web?.noEncontrados.length && (
         <section className="space-y-2" data-testid="coronel-no-encontrados">
-          <h2 className="font-semibold">No se encontraron en Coronel ({hecho.web.noEncontrados.length})</h2>
-          <p className="text-sm text-suave">Se cargaron con los datos de la factura, pero sin foto ni códigos de barras de la web (Coronel a veces oculta los que no tiene). Se pueden completar desde la ficha o con etiquetas.</p>
+          <h2 className="font-semibold">No se encontraron en {hecho.web.proveedor} ({hecho.web.noEncontrados.length})</h2>
+          <p className="text-sm text-suave">Se cargaron con los datos de la factura, pero sin foto ni códigos de barras de la web ({hecho.web.proveedor} a veces oculta los que no tiene). Se pueden completar desde la ficha o con etiquetas.</p>
           <ul className="tarjeta divide-y divide-borde text-sm">
             {hecho.web.noEncontrados.map((n, k) => <li key={k} className="p-2.5">{n}</li>)}
           </ul>

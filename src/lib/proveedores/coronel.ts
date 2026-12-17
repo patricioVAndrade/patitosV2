@@ -40,6 +40,8 @@ export type ArticuloCoronel = {
   barras: string[];            // uno por modelo, sin repetir
   fotos: string[];             // URL de cada foto, sin repetir
   modelos: ModeloCoronel[];
+  /** de qué web vino: en DyG el precio de lista no tiene el descuento de la factura, así que no se usa como costo */
+  fuente?: "dyg";
 };
 
 const numero = (v: unknown): number | null => {

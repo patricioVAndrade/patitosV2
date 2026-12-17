@@ -5,8 +5,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { CORONEL } from "@/lib/proveedores/coronel";
+import { DYG } from "@/lib/proveedores/dyg";
 
-const PERMITIDOS = new Set([CORONEL.hostFotos]);
+const PERMITIDOS = new Set<string>([CORONEL.hostFotos, DYG.hostFotos]);
 const MAXIMO = 8 * 1024 * 1024;
 
 export async function GET(req: NextRequest) {
@@ -21,6 +22,10 @@ export async function GET(req: NextRequest) {
     return new NextResponse("Dirección inválida", { status: 400 });
   }
   if (url.protocol !== "https:" || !PERMITIDOS.has(url.hostname) || url.username || url.password) {
+    return new NextResponse("Sólo fotos del proveedor", { status: 400 });
+  }
+  // de DyG, sólo sus fotos temporales del catálogo (el resto de su servidor no tiene nada que ver)
+  if (url.hostname === DYG.hostFotos && !/^\/scriptcase\/tmp\/[\w.-]+\.(jpe?g|png|gif|webp)$/i.test(url.pathname)) {
     return new NextResponse("Sólo fotos del proveedor", { status: 400 });
   }
 

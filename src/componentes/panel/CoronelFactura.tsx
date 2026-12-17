@@ -15,6 +15,36 @@ export type EstadoCoronel =
   | { estado: "error"; mensaje: string };
 
 export const esDeCoronel = (proveedor: string | null | undefined) => /coronel/i.test(proveedor ?? "");
+export const esDeDyg = (proveedor: string | null | undefined) => /^\s*d\s*(y|&)\s*g\b/i.test(proveedor ?? "");
+/** El nombre de la web de donde vino un artículo. */
+export const nombreWeb = (a: Pick<ArticuloCoronel, "fuente"> | undefined | null) => (a?.fuente === "dyg" ? "DyG" : "Coronel");
+
+/** Pide a nuestro servidor que busque en la web de DyG (DyG no deja hacerlo desde el navegador). */
+async function pedirDyg(cuerpo: { codigos: string[] } | { texto: string }) {
+  const r = await fetch("/panel/proveedor/dyg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const j = (await r.json().catch(() => ({}))) as { error?: string; articulos?: unknown };
+  if (!r.ok || j.error) throw new Error(j.error ?? `La web de DyG no respondió (${r.status})`);
+  return j.articulos;
+}
+
+/** Busca cada código en DyG, de a 4 por pedido (cada pedido entra y busca en su web). */
+export async function buscarTodosDyg(codigos: string[], alLlegar: (codigo: string, e: EstadoCoronel) => void) {
+  const tandas: string[][] = [];
+  for (let i = 0; i < codigos.length; i += 4) tandas.push(codigos.slice(i, i + 4));
+  await deAPocos(tandas, 2, async (tanda) => {
+    try {
+      const r = (await pedirDyg({ codigos: tanda })) as Record<string, ArticuloCoronel | null | { error: string }>;
+      for (const c of tanda) {
+        const x = r[c];
+        if (x && "error" in x) alLlegar(c, { estado: "error", mensaje: x.error });
+        else alLlegar(c, x ? { estado: "ok", a: x } : { estado: "no" });
+      }
+    } catch (e) {
+      for (const c of tanda) alLlegar(c, { estado: "error", mensaje: mensajeError(e) });
+    }
+  });
+}
+export const buscarDyg = async (nombre: string) => ((await pedirDyg({ texto: nombre.replace(/^\*+\s*/, "").split(" ").slice(0, 4).join(" ") })) as ArticuloCoronel[]).slice(0, 6);
 
 /** Busca cada código en Coronel, de a 4 a la vez, avisando a medida que llegan. */
 export async function buscarTodos(codigos: string[], alLlegar: (codigo: string, e: EstadoCoronel) => void) {
@@ -29,7 +59,8 @@ export async function buscarTodos(codigos: string[], alLlegar: (codigo: string, 
 }
 
 /** Debajo de cada renglón: la foto y los datos de Coronel, o que no se encontró (con búsqueda por nombre). */
-export function InfoCoronel({ e, nombre, elegir }: { e: EstadoCoronel | undefined; nombre: string; elegir: (a: ArticuloCoronel) => void }) {
+export function InfoCoronel({ e, nombre, elegir, proveedor = "Coronel" }: { e: EstadoCoronel | undefined; nombre: string; elegir: (a: ArticuloCoronel) => void; proveedor?: string }) {
+  const dyg = esDeDyg(proveedor);
   const [buscando, setBuscando] = useState(false);
   const [opciones, setOpciones] = useState<ArticuloCoronel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,10 +68,10 @@ export function InfoCoronel({ e, nombre, elegir }: { e: EstadoCoronel | undefine
 
   async function porNombre() {
     setBuscando(true); setError(null);
-    try { setOpciones(await buscarCoronel(nombre, 6)); } catch (x) { setError(mensajeError(x)); } finally { setBuscando(false); }
+    try { setOpciones(dyg ? await buscarDyg(nombre) : await buscarCoronel(nombre, 6)); } catch (x) { setError(mensajeError(x)); } finally { setBuscando(false); }
   }
 
-  if (e.estado === "buscando") return <p className="text-xs text-suave" data-testid="coronel-info">Buscando en Coronel…</p>;
+  if (e.estado === "buscando") return <p className="text-xs text-suave" data-testid="coronel-info">Buscando en {proveedor}…</p>;
   if (e.estado === "ok") {
     const a = e.a;
     return (
@@ -50,7 +81,7 @@ export function InfoCoronel({ e, nombre, elegir }: { e: EstadoCoronel | undefine
           <img src={a.fotos[0]} alt="" className="size-12 shrink-0 rounded-md bg-white object-contain" loading="lazy" />
         ) : <span className="grid size-12 shrink-0 place-items-center rounded-md bg-white text-[10px] text-suave">sin foto</span>}
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">✔ Coronel{e.elegido ? ` (elegido: ${a.codigo})` : ""}{claveMarca(a.marca) ? ` · ${a.marca}` : ""} · lista {a.precioLista ? moneda(a.precioLista) : "sin precio"}</span>
+          <span className="block font-medium">✔ {proveedor}{e.elegido ? ` (elegido: ${a.codigo})` : ""}{claveMarca(a.marca) ? ` · ${a.marca}` : ""} · lista {a.precioLista ? moneda(a.precioLista) : "sin precio"}</span>
           <span className="block">
             {a.barras.length ? `${a.barras.length} ${a.barras.length === 1 ? "código de barras" : "códigos de barras"}` : "sin código de barras"}
             {a.modelos.length > 0 && ` · modelos: ${a.modelos.map((m) => m.nombre).join(", ")}`}
@@ -63,11 +94,11 @@ export function InfoCoronel({ e, nombre, elegir }: { e: EstadoCoronel | undefine
   return (
     <div className="space-y-1.5 rounded-lg bg-amber-50 p-1.5 text-xs text-amber-900" data-testid="coronel-info">
       <p>
-        {e.estado === "no" ? "No se encontró en Coronel por el código (puede estar oculto)." : `No se pudo consultar Coronel: ${e.mensaje}`}{" "}
+        {e.estado === "no" ? `No se encontró en ${proveedor} por el código (puede estar oculto o sin stock).` : `No se pudo consultar ${proveedor}: ${e.mensaje}`}{" "}
         {!opciones && <button type="button" className="font-medium underline" disabled={buscando} onClick={porNombre}>{buscando ? "Buscando…" : "Buscar por nombre"}</button>}
       </p>
       {error && <p className="text-red-700">{error}</p>}
-      {opciones && (opciones.length === 0 ? <p>No hay nada parecido en Coronel.</p> : (
+      {opciones && (opciones.length === 0 ? <p>No hay nada parecido en {proveedor}.</p> : (
         <ul className="space-y-1" data-testid="coronel-opciones">
           {opciones.map((o) => (
             <li key={o.codigo}>

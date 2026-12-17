@@ -295,7 +295,7 @@ export type ResultadoCargaFactura = {
   /** (de la pantalla) artículos a los que se les anotaron modelos, y lo que llegó, para imprimir etiquetas */
   modelos?: number; etiquetas?: { id: string; cantidad: number }[];
   /** lo que se trajo de la web del proveedor (Coronel) */
-  web?: { encontrados: number; noEncontrados: string[]; barras: number; ocupados: number; fotos: number; fotosFallidas: number; marcas: number; marcasNuevas: string[] } | null;
+  web?: { proveedor: string; encontrados: number; noEncontrados: string[]; barras: number; ocupados: number; fotos: number; fotosFallidas: number; marcas: number; marcasNuevas: string[] } | null;
 };
 
 export type DetalleCartitas = {
