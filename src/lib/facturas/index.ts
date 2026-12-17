@@ -1,17 +1,21 @@
 import type { ArticuloFactura, Factura, RenglonFactura, TextoPdf } from "./tipos";
 import { esCoronel, leerCoronel } from "./coronel";
+import { esDyg, leerDyg } from "./dyg";
 
 export type { ArticuloFactura, Factura, RenglonFactura, TextoPdf } from "./tipos";
 
 /** Formatos que sabemos leer. Para sumar un proveedor: un archivo nuevo como coronel.ts y una línea acá. */
-const FORMATOS = [{ nombre: "Coronel", reconoce: esCoronel, leer: leerCoronel }];
+const FORMATOS = [
+  { nombre: "Coronel", reconoce: esCoronel, leer: leerCoronel },
+  { nombre: "DyG", reconoce: esDyg, leer: leerDyg },
+];
 
 export class FacturaIlegible extends Error {}
 
 /** Lee una factura a partir del texto del PDF. */
 export function leerFactura(textos: TextoPdf[]): Factura {
   if (!textos.some((t) => t.texto.trim())) {
-    throw new FacturaIlegible("Este PDF no tiene texto (parece una foto o un escaneo). Por ahora solo puedo leer PDFs con texto, como los de Coronel.");
+    throw new FacturaIlegible("Este PDF no tiene texto (parece una foto o un escaneo). Por ahora solo puedo leer PDFs con texto, como los de Coronel o DyG.");
   }
   const formato = FORMATOS.find((f) => f.reconoce(textos));
   if (!formato) {
