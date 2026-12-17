@@ -6,6 +6,7 @@ import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { IconoCaja, IconoEscanear } from "@/componentes/ui/Iconos";
 import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
+import { AvisoFotosCoronel } from "@/componentes/panel/AvisoFotosCoronel";
 
 function Inicio() {
   const abrir = useSearchParams().get("escanear") === "1";
@@ -48,6 +49,7 @@ function Inicio() {
           </Link>
         ))}
       </section>
+      <AvisoFotosCoronel />
       {!!aRevisar && (
         <Link href="/panel/revisar" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral">
           <span className="text-2xl" aria-hidden>🔎</span>

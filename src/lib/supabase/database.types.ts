@@ -196,6 +196,10 @@ export type Database = {
       cambiar_productos: { Args: { p_ids: string[]; p_cambios: Json }; Returns: number };
       vincular_proveedor: { Args: { p_proveedor: number; p_items: Json }; Returns: { vinculados: number; barras: number; marcas: number; ocupados: { codigo: string; producto_id: string; de: { id: string; sku: string; nombre: string } }[] } };
       crear_marcas: { Args: { p_nombres: string[] }; Returns: number[] };
+      sin_foto_para_revisar: { Args: Record<string, never>; Returns: { id: string; codigos: string[] | null }[] };
+      guardar_revision_fotos: { Args: { p_revisados: string[]; p_encontrados: Json }; Returns: number };
+      fotos_disponibles: { Args: Record<string, never>; Returns: { revisado: string | null; articulos: import("@/lib/proveedores/revisarFotos").FotoDisponible[] } };
+      descartar_foto_proveedor: { Args: { p_producto: string }; Returns: undefined };
       articulos_para_proveedor: { Args: { p_proveedor: number }; Returns: import("@/lib/proveedores/cruce").Nuestro[] };
       actualizar_costos: { Args: { p_items: Json }; Returns: { costos: number; precios: number } };
       precios_sugeridos: { Args: { p_costos: number[] }; Returns: (number | null)[] };
