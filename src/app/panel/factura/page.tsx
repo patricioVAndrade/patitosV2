@@ -783,6 +783,9 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
   return (
     <div className="space-y-4" data-testid="factura-lista">
       <h1 className="text-xl font-semibold">Factura cargada ✔</h1>
+      {hecho.web?.proveedor === "DyG" && (
+        <p className="text-sm">DyG no publica códigos de barras: <Link href="/panel/escanear-codigos" className="font-medium text-coral underline">escanealos ahora en el estante</Link>.</p>
+      )}
       <p className="tarjeta p-4 text-sm">
         {hecho.creados.length > 0 && <>Se crearon <strong>{hecho.creados.length} artículos nuevos</strong>, ocultos hasta que {hecho.web?.fotos ? "los revises" : "les pongas foto"} y los publiques. </>}
         {hecho.vinculados > 0 && <>{hecho.vinculados} ya cargados ahora tienen el código del proveedor. </>}
