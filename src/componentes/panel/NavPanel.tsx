@@ -19,6 +19,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/revisar", texto: "Verificar Existencia de artículos", Icono: IconoVerificar, detalle: "¿Sigue habiendo lo que hace mucho no se toca?" },
     { href: "/panel/repetidos", texto: "Verificar Repetidos", Icono: IconoUnir, detalle: "Artículos que parecen cargados dos veces" },
     { href: "/panel/precios", texto: "Ajuste de Precios", Icono: IconoAjustePrecio, detalle: "Aumentos por marca, proveedor o categoría" },
+    { href: "/panel/visitas", texto: "Visitas a la web", Icono: IconoVerificar, detalle: "Cuánta gente hay ahora en la página y qué mira" },
     { href: "/panel/ventas", texto: "Ventas", Icono: IconoVentas, detalle: "Lo cobrado por día o por fechas, con descarga en Excel" },
     { href: "/panel/formas-pago", texto: "Formas de pago", Icono: IconoTarjeta, detalle: "Recargo con tarjeta y cuotas" },
     { href: "/panel/web", texto: "Ajustes Navidad", Icono: IconoEstrella, detalle: "Decoración navideña y aviso de horarios" },

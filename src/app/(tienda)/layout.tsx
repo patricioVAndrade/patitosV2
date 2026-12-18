@@ -9,6 +9,7 @@ import { categoriasConArticulos, hayOfertasYNovedades } from "@/lib/catalogo";
 import { ajustesWeb } from "@/lib/tienda/web";
 import { AvisoWeb } from "@/componentes/tienda/AvisoWeb";
 import { GorroPapaNoel, Guirnalda } from "@/componentes/tienda/Navidad";
+import { ContadorVisitas } from "@/componentes/tienda/ContadorVisitas";
 
 export default async function TiendaLayout({ children }: { children: React.ReactNode }) {
   const [categorias, especiales, web] = await Promise.all([categoriasConArticulos(), hayOfertasYNovedades(), ajustesWeb()]);
@@ -43,6 +44,7 @@ export default async function TiendaLayout({ children }: { children: React.React
       <main id="contenido" className="flex-1">{children}</main>
       <Pie navidad={navidad} />
       <BarraConsulta />
+      <Suspense><ContadorVisitas /></Suspense>
     </div>
   );
 }

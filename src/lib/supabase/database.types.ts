@@ -210,6 +210,11 @@ export type Database = {
         Returns: { publicados: number; borradores: number; archivados: number; agotados: number; sin_foto: number; sin_marca: number; hoy: number };
       };
       precio_sugerido: { Args: { p_costo: number }; Returns: number | null };
+      latido: {
+        Args: { p_sesion: string; p_ruta: string; p_nueva: boolean; p_movil?: boolean | null; p_origen?: string | null };
+        Returns: undefined;
+      };
+      visitas_panel: { Args: { p_dias?: number }; Returns: VisitasPanel };
       fotos_sin_uso: { Args: { p_rutas: string[] }; Returns: string[] };
       ajustar_precios: {
         Args: { p_criterio: Json; p_porcentaje: number; p_redondeo?: number | null; p_tambien_costo?: boolean; p_aplicar?: boolean };
@@ -335,4 +340,15 @@ export type VentasDelDia = {
   dia: string; cantidad: number; total: number;
   por_forma: { forma_pago: string; cantidad: number; total: number }[];
   ventas: VentaDelDia[];
+};
+
+export type PaginaVista = { ruta: string; nombre: string; n: number };
+export type VisitasPanel = {
+  ahora: number;
+  ahora_paginas: PaginaVista[];
+  hoy: { visitantes: number; paginas: number; celular: number };
+  dias: { dia: string; visitantes: number; paginas: number }[];
+  mas_vistos: PaginaVista[];
+  paginas: PaginaVista[];
+  origenes: { origen: string; n: number }[];
 };

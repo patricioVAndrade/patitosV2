@@ -1,12 +1,31 @@
 "use client";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { IconoCaja, IconoEscanear } from "@/componentes/ui/Iconos";
 import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { AvisoFotosCoronel } from "@/componentes/panel/AvisoFotosCoronel";
+
+/** Cuánta gente hay ahora en la web (se actualiza cada 30 s). */
+function EnLaWeb() {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    const cargar = () => supabaseNavegador().rpc("visitas_panel", { p_dias: 1 }).then(({ data }) => { if (data) setN((data as { ahora: number }).ahora); });
+    void cargar();
+    const i = setInterval(() => { if (document.visibilityState === "visible") void cargar(); }, 30_000);
+    return () => clearInterval(i);
+  }, []);
+  if (n === null) return null;
+  return (
+    <Link href="/panel/visitas" className="tarjeta flex items-center gap-3 p-3 hover:bg-crema" data-testid="en-la-web">
+      <span className={`size-2.5 shrink-0 rounded-full ${n > 0 ? "bg-green-500" : "bg-borde"}`} />
+      <span className="text-sm"><strong className="tabular-nums">{n}</strong> {n === 1 ? "persona en la web ahora" : "personas en la web ahora"}</span>
+      <span className="ml-auto text-sm text-suave">Ver qué miran ›</span>
+    </Link>
+  );
+}
 
 function Inicio() {
   const abrir = useSearchParams().get("escanear") === "1";
@@ -49,6 +68,7 @@ function Inicio() {
           </Link>
         ))}
       </section>
+      <EnLaWeb />
       <AvisoFotosCoronel />
       {!!aRevisar && (
         <Link href="/panel/revisar" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral">
