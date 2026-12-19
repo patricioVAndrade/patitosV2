@@ -78,7 +78,7 @@ export default function PaginaCoronel() {
           Se trae la lista de precios completa de Coronel (la de su panel de clientes, con el precio de lista sin el descuento de las ofertas)
           y se compara con tus artículos. No se cambia nada hasta que lo confirmes.
         </p>
-        <Link href="/panel/coronel/fotos" className="mt-1 inline-block text-sm underline underline-offset-2">Fotos nuevas en Coronel de artículos sin foto →</Link>
+        <Link href="/panel/coronel/fotos" className="mt-1 inline-block text-sm underline underline-offset-2">Fotos de Coronel y DyG para artículos sin foto →</Link>
       </div>
 
       {!datos && (

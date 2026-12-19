@@ -7,6 +7,7 @@ import { useCargar } from "@/componentes/panel/useCargar";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora } from "@/lib/formato";
 import { revisarFotosCoronel } from "@/lib/proveedores/revisarFotos";
+import { FotosDyg } from "@/componentes/panel/FotosDyg";
 
 /** Los artículos sin foto que ya tienen foto en la web de Coronel. */
 export default function PaginaFotosCoronel() {
@@ -72,6 +73,7 @@ export default function PaginaFotosCoronel() {
           </li>
         ))}
       </ul>
+      <FotosDyg />
     </div>
   );
 }
