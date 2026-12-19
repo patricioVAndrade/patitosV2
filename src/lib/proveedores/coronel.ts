@@ -92,6 +92,45 @@ export function agruparCoronel(renglones: RenglonCoronel[]): ArticuloCoronel[] {
   return [...porCodigo.values()];
 }
 
+/** Un artículo de Coronel que se parece a una foto (o que tiene ese código de barras). score: 0 a 1. */
+export type ParecidoCoronel = { codigo: string; nombre: string; score: number; precioLista: number | null; foto: string | null };
+
+type ResultadoVision = { codtex?: string; codnum?: string; descripcion?: string; precio?: number | string; foto?: string; score?: number };
+const aParecido = (x: ResultadoVision, score?: number): ParecidoCoronel | null => {
+  const codigo = `${x.codtex ?? ""}${x.codnum ?? ""}`.toUpperCase().replace(/\s+/g, "");
+  if (!partesCodigo(codigo)) return null;
+  return {
+    codigo, nombre: (x.descripcion ?? "").replace(/\s+/g, " ").trim(),
+    score: Math.round((score ?? Number(x.score ?? 0)) * 1000) / 1000,
+    precioLista: numero(x.precio), foto: x.foto ? urlFotoCoronel(x.foto) ?? x.foto : null,
+  };
+};
+
+/**
+ * Buscar por foto en Coronel (lo mismo que su «Escaneá tu producto»): devuelve los más parecidos de su
+ * catálogo. Reconoce fotos sacadas con el celular. Con buena foto, el correcto suele dar 0,9 o más;
+ * entre 0,75 y 0,9 suele ser el correcto o una variante (color, tamaño); menos no alcanza para decidir.
+ * No es un servicio documentado: si deja de andar, se tira un error y el resto sigue igual.
+ */
+export async function buscarPorFotoCoronel(imagen: Blob, opciones: { top?: number; umbral?: number; signal?: AbortSignal } = {}): Promise<ParecidoCoronel[]> {
+  const fd = new FormData();
+  fd.append("imagen", imagen, "foto.jpg");
+  const q = new URLSearchParams({ top: String(opciones.top ?? 5), umbral: String(opciones.umbral ?? 30), ctacli: CORONEL.cliente });
+  const r = await fetch(`${CORONEL.api}/buscar-imagen?${q}`, { method: "POST", body: fd, signal: opciones.signal, cache: "no-store" });
+  if (!r.ok) throw new Error(`Coronel respondió ${r.status}`);
+  const j = (await r.json()) as { ok?: boolean; resultados?: ResultadoVision[] };
+  return (j.resultados ?? []).map((x) => aParecido(x)).filter((x): x is ParecidoCoronel => !!x);
+}
+
+/** El artículo de Coronel con ese código de barras (lista vacía si Coronel no lo tiene). */
+export async function buscarPorBarrasCoronel(codigo: string, opciones?: { signal?: AbortSignal }): Promise<ParecidoCoronel[]> {
+  const q = new URLSearchParams({ codigo: codigo.replace(/\D/g, ""), ctacli: CORONEL.cliente });
+  const r = await fetch(`${CORONEL.api}/buscar-codigo-barras?${q}`, { signal: opciones?.signal, cache: "no-store" });
+  if (!r.ok) throw new Error(`Coronel respondió ${r.status}`);
+  const j = (await r.json()) as { resultados?: ResultadoVision[] };
+  return (j.resultados ?? []).map((x) => aParecido(x, 1)).filter((x): x is ParecidoCoronel => !!x);
+}
+
 async function pedir(ruta: string, opciones?: { signal?: AbortSignal }): Promise<RenglonCoronel[]> {
   const r = await fetch(`${CORONEL.api}${ruta}`, { signal: opciones?.signal, cache: "no-store" });
   if (!r.ok) throw new Error(`Coronel respondió ${r.status}`);

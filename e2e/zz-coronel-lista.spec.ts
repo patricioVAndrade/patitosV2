@@ -23,6 +23,8 @@ async function entrarComoAdmin(page: Page) {
 const CODIGO = `JAC9${n}`;
 const NOMBRE_IGUAL = `PELOTA SIN PROVEEDOR ${n} GRANDE - 555`;
 const NOMBRE_FOTO = `JUGUETE CON FOTO ${n} EN CAJA`;
+/** un nombre que no se parece a nada de Coronel: sólo lo encuentra la foto */
+const NOMBRE_OTRO = `COSA QZX ${n} WVK`;
 
 /** El servicio de Coronel, simulado: la lista completa (con relleno) y la ficha de cada artículo. */
 async function coronelFalso(route: Route) {
@@ -39,6 +41,12 @@ async function coronelFalso(route: Route) {
       ...Array.from({ length: 150 }, (_, k) => fila("REL", String(100000 + k), `RELLENO DE LISTA ${k} ZZ${k}`, 1000 + k)),
     ];
     return route.fulfill({ json: { total: articulos.length, articulos }, headers: cors });
+  }
+  if (u.includes("/buscar-imagen?")) {
+    return route.fulfill({ headers: cors, json: { ok: true, resultados: [
+      { codtex: "COR", codnum: `8${n}`, descripcion: `${NOMBRE_FOTO} GRANDE - 777`, precio: 9900, foto: "https://imgcoronel.dyndns.org:70/f/c.JPG", score: 0.95 },
+      { codtex: "REL", codnum: "100001", descripcion: "RELLENO DE LISTA 1 ZZ1", precio: 1001, foto: null, score: 0.6 },
+    ] } });
   }
   const ficha = (codtex: string, codnum: string, descri: string, precio: number, foto: string) =>
     ({ art_codtex: codtex, art_codnum: codnum, adi_codigo: "", adi_descri: "", art_descri: descri, art_codbarra: "", art_fabdescri: "MARCA PRUEBA", precio, precioInicial: `${precio}.0000`, fotoArticulo: `https://imgcoronel.dyndns.org:70/f\\${foto}.JPG` });
@@ -90,6 +98,7 @@ test.describe("Coronel: precios y vincular", () => {
     // …y dos sin proveedor: uno con el mismo nombre que en Coronel y otro parecido, con la misma foto
     await nuevoArticulo(page, NOMBRE_IGUAL);
     await nuevoArticulo(page, NOMBRE_FOTO, FOTO);
+    await nuevoArticulo(page, NOMBRE_OTRO, FOTO);
 
     await page.goto(enPanel("/panel/coronel"));
     await page.getByRole("button", { name: "Traer la lista de Coronel" }).click();
@@ -119,6 +128,14 @@ test.describe("Coronel: precios y vincular", () => {
     const probable = vincular.getByTestId("coronel-probables").locator("> li").filter({ hasText: NOMBRE_FOTO });
     await expect(probable.getByTestId("foto-coincide")).toBeVisible({ timeout: 20_000 });
     await expect(probable.getByRole("radio", { name: /Es este/ }).first()).toBeChecked();
+    // buscar por foto: aparece el de nombre distinto, con la foto 95% parecida y elegido
+    await expect(vincular.getByTestId("coronel-probables").locator("> li").filter({ hasText: NOMBRE_OTRO })).toHaveCount(0);
+    await vincular.getByTestId("buscar-por-foto").getByRole("button", { name: /Buscar por foto/ }).click();
+    const porFoto = vincular.getByTestId("coronel-probables").locator("> li").filter({ hasText: NOMBRE_OTRO });
+    await expect(porFoto).toContainText("encontrado por foto", { timeout: 30_000 });
+    await expect(porFoto.getByTestId("foto-coronel").first()).toHaveText("foto 95% parecida");
+    await expect(porFoto.getByRole("radio", { name: /Es este/ }).first()).toBeChecked();
+    await expect(porFoto).not.toContainText("RELLENO DE LISTA 1"); // 0,6 no alcanza
     // sólo estos dos (los de muestra que pudieran aparecer, no)
     await vincular.getByRole("button", { name: "Destildar todos" }).click();
     await vincular.getByTestId("coronel-seguros").locator("li").filter({ hasText: NOMBRE_IGUAL }).getByRole("checkbox").check();

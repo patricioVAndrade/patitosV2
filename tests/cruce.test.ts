@@ -63,6 +63,7 @@ describe("cruce con nuestros artículos", () => {
     ]);
     expect(c.probables.map((x) => [x.p.sku, x.candidatos[0]!.art.codigo])).toEqual([["parecido", "JAC900001"]]);
     expect(c.sinCoincidencia).toBe(1);
+    expect(c.sinParecido).toHaveLength(1); // para buscarlo por foto
   });
 
   test("un artículo de Coronel que ya es de uno nuestro no se ofrece como parecido para otro", () => {

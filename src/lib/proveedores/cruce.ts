@@ -116,13 +116,15 @@ export type Cruce = {
   probables: Probable[];
   /** sin proveedor y sin nada parecido en la lista */
   sinCoincidencia: number;
+  /** esos mismos artículos (para buscarlos por foto) */
+  sinParecido: Nuestro[];
 };
 
 /** ¿El costo cambió? (diferencias de centavos no cuentan) */
 export const cambioCosto = (costo: number | null, nuevo: number) => costo === null || Math.abs(Number(costo) - nuevo) >= 1;
 
 export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
-  const c: Cruce = { cambios: [], iguales: 0, encontrados: [], noEncontrados: [], seguros: [], probables: [], sinCoincidencia: 0 };
+  const c: Cruce = { cambios: [], iguales: 0, encontrados: [], noEncontrados: [], seguros: [], probables: [], sinCoincidencia: 0, sinParecido: [] };
   // los de la lista que ya son de un artículo nuestro (por código o por un cruce seguro) no se ofrecen para otro
   const usados = new Set(nuestros.flatMap((p) => p.codigos.filter((x) => ix.porCodigo.has(x))));
   const aBuscar: Nuestro[] = [];
@@ -148,7 +150,7 @@ export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
   for (const p of aBuscar) {
     const candidatos = parecidos(p.nombre, ix, 6).filter((x) => !usados.has(x.art.codigo)).slice(0, 3);
     if (candidatos.length) c.probables.push({ p, candidatos });
-    else c.sinCoincidencia++;
+    else { c.sinCoincidencia++; c.sinParecido.push(p); }
   }
   c.probables.sort((a, b) => b.candidatos[0]!.puntaje - a.candidatos[0]!.puntaje);
   return c;

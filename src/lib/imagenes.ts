@@ -291,3 +291,16 @@ export async function marcarFotoExistente(supabase: SupabaseClient<Database>, ru
   await supabase.storage.from(BUCKET).remove([ruta]);
   return nueva;
 }
+
+/** Una foto lista para buscar por imagen: JPEG de hasta 1024 px por lado (como lo manda la web de Coronel). */
+export async function jpegParaBuscar(foto: Blob, maxLado = 1024): Promise<Blob> {
+  const bm = await createImageBitmap(foto);
+  const k = Math.min(1, maxLado / Math.max(bm.width, bm.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(bm, 0, 0, c.width, c.height);
+  bm.close?.();
+  return await new Promise<Blob>((ok, mal) => c.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo preparar la foto"))), "image/jpeg", 0.85));
+}
