@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { mensajeError } from "@/lib/errores";
-import { fechaHora, moneda, urlFoto } from "@/lib/formato";
+import { esCodigoDeBarras, fechaHora, moneda, urlFoto } from "@/lib/formato";
 import { distanciaHuellas, huellaDeFoto, jpegParaBuscar } from "@/lib/imagenes";
-import { articuloCoronel, bajarFotoCoronel, buscarPorFotoCoronel, deAPocos, marcaDeFabricante, listaCoronel, type ArticuloCoronel, type EnListaCoronel, type ParecidoCoronel } from "@/lib/proveedores/coronel";
+import { articuloCoronel, bajarFotoCoronel, buscarPorBarrasCoronel, buscarPorFotoCoronel, deAPocos, marcaDeFabricante, listaCoronel, type ArticuloCoronel, type EnListaCoronel, type ParecidoCoronel } from "@/lib/proveedores/coronel";
 import { barrasQueFaltan, cruzar, indexar, type Cruce, type Indice, type Nuestro, type Por } from "@/lib/proveedores/cruce";
 import { esDeCoronel, traerFotos } from "@/componentes/panel/CoronelFactura";
 
@@ -286,7 +286,8 @@ function Vincular({ datos, rehacer, avisar }: Props) {
     });
     return [...nuevos, ...conNombre];
   }, [deNombre, sinParecido, porFoto, datos.ix]);
-  const paraBuscarPorFoto = useMemo(() => [...deNombre.map((x) => x.p), ...sinParecido].filter((p) => p.thumb), [deNombre, sinParecido]);
+  const barrasDe = (p: Nuestro) => p.codigos.filter(esCodigoDeBarras);
+  const paraBuscarPorFoto = useMemo(() => [...deNombre.map((x) => x.p), ...sinParecido].filter((p) => p.thumb || barrasDe(p).length), [deNombre, sinParecido]);
   const buscadosPorFoto = paraBuscarPorFoto.filter((p) => p.id in porFoto).length;
   /** seguros destildados */
   const [fuera, setFuera] = useState<Set<string>>(new Set());
@@ -371,10 +372,17 @@ function Vincular({ datos, rehacer, avisar }: Props) {
     let hechos = 0;
     setBuscandoFoto(`Buscando por foto en Coronel: 0 de ${faltan.length}…`);
     await deAPocos(faltan, 3, async (p) => {
-      let r: ParecidoCoronel[] | "error";
+      let r: ParecidoCoronel[] | "error" = [];
       try {
-        const foto = await fetch(urlFoto(p.thumb)).then((x) => { if (!x.ok) throw new Error(); return x.blob(); });
-        r = await buscarPorFotoCoronel(await jpegParaBuscar(foto), { top: 5 });
+        // primero el código de barras (exacto: cuenta como 100%), después la foto
+        for (const b of barrasDe(p)) {
+          r = await buscarPorBarrasCoronel(b);
+          if (r.length) break;
+        }
+        if (!r.length && p.thumb) {
+          const foto = await fetch(urlFoto(p.thumb)).then((x) => { if (!x.ok) throw new Error(); return x.blob(); });
+          r = await buscarPorFotoCoronel(await jpegParaBuscar(foto), { top: 5 });
+        }
       } catch { r = "error"; }
       if (!montado.current) return;
       setPorFoto((f) => ({ ...f, [p.id]: r }));
@@ -462,7 +470,7 @@ function Vincular({ datos, rehacer, avisar }: Props) {
       {paraBuscarPorFoto.length > 0 && (
         <section className="tarjeta space-y-2 border-coral/40 p-3" data-testid="buscar-por-foto">
           <p className="text-sm">
-            <strong>Buscar por foto en Coronel:</strong> pasa la foto de cada artículo pendiente ({paraBuscarPorFoto.length}) por el buscador de imágenes de Coronel.
+            <strong>Buscar por foto en Coronel:</strong> busca cada artículo pendiente ({paraBuscarPorFoto.length}) en Coronel por su código de barras (si tiene) y si no, por su foto.
             Encuentra los que tienen otro nombre y confirma los parecidos; lo que coincide en {Math.round(FOTO_MISMA * 100)}% o más queda elegido.
           </p>
           <button className="btn-claro w-full" disabled={!!buscandoFoto || buscadosPorFoto === paraBuscarPorFoto.length} onClick={buscarPorFoto}>
@@ -507,7 +515,7 @@ function Vincular({ datos, rehacer, avisar }: Props) {
                   <span className="min-w-0 flex-1 text-sm">
                     <Link href={`/panel/articulos/${x.p.id}`} className="line-clamp-2 font-medium leading-tight hover:underline">{x.p.nombre}</Link>
                     <span className="block text-xs text-suave">{x.p.sku}{x.p.costo !== null ? ` · costo ${moneda(x.p.costo)}` : ""}
-                      {x.porFoto && <> · <span className="font-medium text-coral">encontrado por foto</span></>}</span>
+                      {x.porFoto && <> · <span className="font-medium text-coral">{x.candidatos[0]?.foto === 1 ? "encontrado por el código de barras" : "encontrado por foto"}</span></>}</span>
                   </span>
                 </div>
                 {x.candidatos.map((c) => {
@@ -523,7 +531,7 @@ function Vincular({ datos, rehacer, avisar }: Props) {
                         <span className="block leading-tight">{c.art.nombre}</span>
                         <span className="text-xs text-suave">
                           {c.art.codigo} · lista {c.art.precioLista ? moneda(c.art.precioLista) : "—"}{c.puntaje > 0 && ` · nombre ${Math.round(c.puntaje * 100)}% parecido`}
-                          {c.foto !== undefined && <> · <span className={c.foto >= FOTO_MISMA ? "font-medium text-emerald-700" : ""} data-testid="foto-coronel">foto {Math.round(c.foto * 100)}% parecida</span></>}
+                          {c.foto !== undefined && <> · <span className={c.foto >= FOTO_MISMA ? "font-medium text-emerald-700" : ""} data-testid="foto-coronel">{c.foto >= 1 ? "mismo código de barras en Coronel" : `foto ${Math.round(c.foto * 100)}% parecida`}</span></>}
                           {f !== undefined && f <= MISMA_FOTO && <> · <span className="font-medium text-emerald-700" data-testid="foto-coincide">la foto coincide</span></>}
                         </span>
                       </span>
