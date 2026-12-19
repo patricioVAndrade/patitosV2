@@ -2,20 +2,12 @@
 // Entra con el usuario del local (secretos DYG_USUARIO y DYG_CLAVE de Cloudflare: nunca en el código).
 // Sólo para el personal. Body: { codigos: string[] }, { texto: string } o { textos: string[] } (varias búsquedas en la misma sesión).
 import { NextResponse, type NextRequest } from "next/server";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { SesionDyg, codigoDyg, type ArticuloDyg } from "@/lib/proveedores/dyg";
+import { secretoDyg as secreto } from "@/lib/proveedores/dygServidor";
 
 const MAX_CODIGOS = 60;
 const MAX_TEXTOS = 12;
-
-function secreto(nombre: "DYG_USUARIO" | "DYG_CLAVE"): string | undefined {
-  try {
-    const env = getCloudflareContext().env as unknown as Record<string, string | undefined>;
-    if (env[nombre]) return env[nombre];
-  } catch { /* fuera de Cloudflare (pruebas locales) */ }
-  return process.env[nombre];
-}
 
 export async function POST(req: NextRequest) {
   const supabase = await supabaseServidor();

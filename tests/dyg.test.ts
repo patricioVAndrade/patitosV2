@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SesionDyg, camposLoginDyg, codigoDyg, codigoWebDyg, leerCatalogoDyg, precioDyg } from "@/lib/proveedores/dyg";
+import { SesionDyg, camposLoginDyg, codigoDyg, codigoWebDyg, formularioLatin1, leerCatalogoDyg, precioDyg } from "@/lib/proveedores/dyg";
 
 // HTML con la misma forma que el catálogo de DyG (ScriptCase), con datos inventados.
 const tarjeta = (n: number, cod: string, nombre: string, precio: string, foto: string) => `
@@ -34,6 +34,21 @@ describe("web de DyG", () => {
       ["50445", "BINGO 2734 DITOYS", 12349.12, "https://dyg.example/scriptcase/tmp/sc_fot_foto_13abcg.jpg", "dyg"],
     ]);
     expect(a[0]!.barras).toEqual([]);
+  });
+
+  test("lee un catálogo grande rápido y en orden", () => {
+    const html = `<table>${Array.from({ length: 3000 }, (_, i) => tarjeta(i + 1, String(10000 + i).padStart(6, "0"), `ARTICULO ${i}`, "1 000,00", `f${i}`)).join("")}</table>`;
+    const t0 = performance.now();
+    const a = leerCatalogoDyg(html);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(a).toHaveLength(3000);
+    expect(a[2999]).toMatchObject({ codigo: "12999", nombre: "ARTICULO 2999" });
+    expect(a[2999]!.fotos[0]).toContain("/scriptcase/tmp/f2999g.jpg");
+  });
+
+  test("el formulario va en ISO-8859-1 (la Ñ como la manda el navegador)", () => {
+    expect(formularioLatin1({ search_fld: "MUÑECA BEBÉ" })).toBe("search_fld=MU%D1ECA+BEB%C9");
+    expect(formularioLatin1({ a: "x&y=z" })).toBe("a=x%26y%3Dz");
   });
 
   test("toma los campos ocultos del formulario de entrada", () => {

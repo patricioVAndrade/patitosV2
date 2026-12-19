@@ -53,10 +53,12 @@ export function indexar(lista: EnListaCoronel[]): Indice {
 export type Por = "codigo" | "barras" | "nombre";
 
 /** El artículo de la lista que es seguro éste (por código, código de barras o, si se pide, nombre idéntico). */
-export function enLista(p: Nuestro, ix: Indice, conNombre: boolean): { art: EnListaCoronel; por: Por } | null {
-  for (const c of p.codigos) {
-    const a = ix.porCodigo.get(c);
-    if (a) return { art: a, por: "codigo" };
+export function enLista(p: Nuestro, ix: Indice, conNombre: boolean, conCodigo = true): { art: EnListaCoronel; por: Por } | null {
+  if (conCodigo) {
+    for (const c of p.codigos) {
+      const a = ix.porCodigo.get(c);
+      if (a) return { art: a, por: "codigo" };
+    }
   }
   for (const c of p.codigos) {
     const a = ix.porBarras.get(c);
@@ -123,10 +125,19 @@ export type Cruce = {
 /** ¿El costo cambió? (diferencias de centavos no cuentan) */
 export const cambioCosto = (costo: number | null, nuevo: number) => costo === null || Math.abs(Number(costo) - nuevo) >= 1;
 
-export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
+/** Cómo son los códigos de cada proveedor. */
+export type OpcionesCruce = {
+  /** ¿es un código de este proveedor? (los que lo tienen y no están en la lista van a «no encontrados») */
+  esCodigo: (codigo: string) => boolean;
+  /** ¿un artículo sin proveedor se puede vincular por su código? (no si el formato se confunde con códigos viejos nuestros) */
+  vincularPorCodigo: boolean;
+};
+const CORONEL: OpcionesCruce = { esCodigo: (c) => !!partesCodigo(c), vincularPorCodigo: true };
+
+export function cruzar(nuestros: Nuestro[], ix: Indice, opciones: OpcionesCruce = CORONEL): Cruce {
   const c: Cruce = { cambios: [], iguales: 0, encontrados: [], noEncontrados: [], seguros: [], probables: [], sinCoincidencia: 0, sinParecido: [] };
   // los de la lista que ya son de un artículo nuestro (por código o por un cruce seguro) no se ofrecen para otro
-  const usados = new Set(nuestros.flatMap((p) => p.codigos.filter((x) => ix.porCodigo.has(x))));
+  const usados = new Set(nuestros.flatMap((p) => (p.del_proveedor || opciones.vincularPorCodigo ? p.codigos.filter((x) => ix.porCodigo.has(x)) : [])));
   const aBuscar: Nuestro[] = [];
   for (const p of nuestros) {
     if (p.del_proveedor) {
@@ -139,10 +150,10 @@ export function cruzar(nuestros: Nuestro[], ix: Indice): Cruce {
         if (e.por !== "codigo") c.seguros.push({ p, art: e.art, por: e.por });
         continue;
       }
-      if (p.codigos.some((x) => partesCodigo(x))) { c.noEncontrados.push(p); continue; }
+      if (p.codigos.some(opciones.esCodigo)) { c.noEncontrados.push(p); continue; }
       // es del proveedor pero sin su código: se busca como los que no tienen proveedor
     }
-    const e = enLista(p, ix, true);
+    const e = enLista(p, ix, true, opciones.vincularPorCodigo);
     if (e) { c.seguros.push({ p, art: e.art, por: e.por }); continue; }
     aBuscar.push(p);
   }

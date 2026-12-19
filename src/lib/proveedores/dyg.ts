@@ -13,6 +13,12 @@ import type { ArticuloCoronel } from "./coronel";
 
 export const DYG = { origen: "https://dyg.ddns.net", hostFotos: "dyg.ddns.net" } as const;
 
+/**
+ * El descuento de la factura de DyG («D/R»): el precio de la web es el «P.Unit.» de la factura y el costo
+ * («P.U. Final») es ese precio menos este descuento (fue 10% en todas las facturas que vimos).
+ */
+export const DESCUENTO_DYG = 0.1;
+
 /** Un artículo de la web de DyG, con la misma forma que los de Coronel para usar las mismas pantallas. */
 export type ArticuloDyg = ArticuloCoronel;
 
@@ -35,32 +41,51 @@ export function precioDyg(t: string): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
 
-/** Los artículos de una página de resultados del catálogo. */
+/**
+ * Los artículos de una página de resultados del catálogo. De una sola pasada por campo: una búsqueda amplia
+ * («A») trae miles de artículos y varios MB de HTML.
+ */
 export function leerCatalogoDyg(html: string, origen: string = DYG.origen): ArticuloDyg[] {
+  const campos = new Map<string, Record<string, string>>();
+  for (const m of html.matchAll(/id="id_sc_field_(descripcioncodigo|descripcioncatalogo|precioventa)_(\d+)"[^>]*>(?:\s*<span[^>]*>)?([^<]*)/g)) {
+    const c = campos.get(m[2]!) ?? {};
+    c[m[1]!] ??= texto(m[3]!);
+    campos.set(m[2]!, c);
+  }
+  // la foto grande está en el link (nm_mostra_img('…', alto, ancho)); si no, la miniatura
+  const fotos = new Map<string, string>();
+  for (const m of html.matchAll(/id="id_sc_field_fot_foto_(\d+)"/g)) {
+    const resto = html.slice(m.index!, m.index! + 1500);
+    const fin = resto.indexOf("</span></span>");
+    const trozo = fin > 0 ? resto.slice(0, fin) : resto.slice(0, 600);
+    const ruta = trozo.match(/nm_mostra_img\('([^']+)'/)?.[1] ?? trozo.match(/<img[^>]*src="([^"]+)"/)?.[1];
+    if (ruta && !fotos.has(m[1]!)) fotos.set(m[1]!, ruta);
+  }
   const out: ArticuloDyg[] = [];
-  /** El texto del campo (puede venir dentro de otro <span>). */
-  const campo = (nombre: string, n: string) => {
-    const m = html.match(new RegExp(`id="id_sc_field_${nombre}_${n}"[^>]*>(?:\\s*<span[^>]*>)?([^<]*)`));
-    return texto(m?.[1] ?? "");
-  };
-  /** El HTML de la foto: desde el campo hasta que se cierra. */
-  const htmlFoto = (n: string) => {
-    const i = html.indexOf(`id="id_sc_field_fot_foto_${n}"`);
-    return i < 0 ? "" : html.slice(i, html.indexOf("</span></span>", i) + 1 || i + 600);
-  };
-  for (const m of html.matchAll(/id="id_sc_field_descripcioncodigo_(\d+)"/g)) {
-    const n = m[1]!;
-    const codigo = codigoDyg(campo("descripcioncodigo", n).replace(/^.*?:/, ""));
-    if (!codigo) continue;
-    const nombre = campo("descripcioncatalogo", n);
-    const precio = precioDyg(campo("precioventa", n));
-    const foto = htmlFoto(n);
-    // la foto grande está en el link (nm_mostra_img('…', alto, ancho)); si no, la miniatura
-    const ruta = foto.match(/nm_mostra_img\('([^']+)'/)?.[1] ?? foto.match(/<img[^>]*src="([^"]+)"/)?.[1] ?? null;
-    const fotos = ruta && /^\/scriptcase\/tmp\/[\w.-]+\.(jpe?g|png|gif|webp)$/i.test(ruta) ? [new URL(ruta, origen).toString()] : [];
-    out.push({ codigo, nombre: nombre.toUpperCase(), marca: null, rubro: null, precioLista: precio, barras: [], fotos, modelos: [], fuente: "dyg" });
+  const vistos = new Set<string>();
+  for (const [n, c] of campos) {
+    const codigo = codigoDyg((c.descripcioncodigo ?? "").replace(/^.*?:/, ""));
+    if (!codigo || vistos.has(codigo)) continue;
+    vistos.add(codigo);
+    const ruta = fotos.get(n);
+    const foto = ruta && /^\/scriptcase\/tmp\/[\w.-]+\.(jpe?g|png|gif|webp)$/i.test(ruta) ? [new URL(ruta, origen).toString()] : [];
+    out.push({ codigo, nombre: (c.descripcioncatalogo ?? "").toUpperCase(), marca: null, rubro: null, precioLista: precioDyg(c.precioventa ?? ""), barras: [], fotos: foto, modelos: [], fuente: "dyg" });
   }
   return out;
+}
+
+/**
+ * Un formulario en ISO-8859-1, como lo manda el navegador en una página de DyG. Con URLSearchParams
+ * (UTF-8) la «Ñ» llega como dos letras raras y «MUÑECA» no encuentra nada.
+ */
+export function formularioLatin1(datos: Record<string, string>): string {
+  const cod = (t: string) => [...t].map((ch) => {
+    if (/[A-Za-z0-9*\-._]/.test(ch)) return ch;
+    if (ch === " ") return "+";
+    const n = ch.charCodeAt(0);
+    return n < 256 ? `%${n.toString(16).toUpperCase().padStart(2, "0")}` : "%3F";
+  }).join("");
+  return Object.entries(datos).map(([k, v]) => `${cod(k)}=${cod(v)}`).join("&");
 }
 
 /** El formulario de entrada: los campos ocultos (csrf_token, script_case_init…) para mandarlos de vuelta. */
@@ -112,7 +137,7 @@ export class SesionDyg {
     const { html } = await this.ir("/DyG/app_Login/");
     const campos = camposLoginDyg(html);
     if (!campos) throw new Error("La página de entrada de DyG cambió o no respondió");
-    const cuerpo = new URLSearchParams({ ...campos, nmgp_opcao: "alterar", login: usuario, pswd: clave });
+    const cuerpo = formularioLatin1({ ...campos, nmgp_opcao: "alterar", login: usuario, pswd: clave });
     const { html: despues } = await this.ir("/DyG/app_Login/", {
       method: "POST", body: cuerpo, headers: { "Content-Type": "application/x-www-form-urlencoded" },
     });
@@ -126,10 +151,24 @@ export class SesionDyg {
   /** Busca por código o por texto. */
   async buscar(q: string): Promise<ArticuloDyg[]> {
     const { html } = await this.ir("/DyG/CatalogoArticulos/CatalogoArticulos.php", {
-      method: "POST", body: new URLSearchParams({ search_fld: q }), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      method: "POST", body: formularioLatin1({ search_fld: q }), headers: { "Content-Type": "application/x-www-form-urlencoded" },
     });
     if (/usuario no autorizado/i.test(html)) throw new Error("DyG no dejó buscar: revisá el usuario y la contraseña (secretos DYG_USUARIO y DYG_CLAVE)");
     return leerCatalogoDyg(html, this.origen);
+  }
+
+  /**
+   * La página de una búsqueda tal cual (ISO-8859-1), sin leerla: para las búsquedas amplias (todo el catálogo),
+   * que pesan varios MB y las lee el navegador. Puede tardar más de un minuto.
+   */
+  async buscarCrudo(q: string): Promise<Response> {
+    const headers = new Headers({ "User-Agent": "Mozilla/5.0 (PatitosBebe panel interno)", "Content-Type": "application/x-www-form-urlencoded" });
+    headers.set("Cookie", [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
+    const r = await this.pedir(new URL("/DyG/CatalogoArticulos/CatalogoArticulos.php", this.origen).toString(), {
+      method: "POST", body: formularioLatin1({ search_fld: q }), headers, redirect: "manual", signal: AbortSignal.timeout(180_000),
+    });
+    if (!r.ok || !r.body) throw new Error(`DyG respondió ${r.status}`);
+    return r;
   }
 
   /** El artículo con ese código, o null si la web no lo muestra (sin stock u oculto). */

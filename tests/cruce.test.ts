@@ -89,3 +89,27 @@ test("distancia entre huellas: hexadecimal contra «0/1» de la base", () => {
   expect(distanciaHuellas(hex, "1".repeat(129) + "0".repeat(127))).toBe(1);
   expect(distanciaHuellas("0".repeat(64), bits)).toBe(256); // foto lisa: no sirve para comparar
 });
+
+describe("cruce con las reglas de DyG (códigos numéricos cortos)", () => {
+  const DYG = { esCodigo: (c: string) => /^\d{1,6}$/.test(c), vincularPorCodigo: false };
+  const ix = indexar([
+    { codigo: "54738", nombre: "PELOTA DE FUTBOL N5 TEXTURADA", precioLista: 9900, barras: [] },
+    { codigo: "125", nombre: "OTRA COSA DE DYG", precioLista: 1000, barras: [] },
+  ]);
+
+  test("los de DyG se encuentran por su código; los que no están van a «no encontrados»", () => {
+    const c = cruzar([
+      nuestro({ sku: "a", del_proveedor: true, codigos: ["54738"], costo: 9000 }),
+      nuestro({ sku: "b", del_proveedor: true, codigos: ["40001"], costo: 100 }),
+    ], ix, DYG);
+    expect(c.cambios.map((x) => [x.p.sku, x.costo])).toEqual([["a", 9900]]);
+    expect(c.noEncontrados.map((p) => p.sku)).toEqual(["b"]);
+  });
+
+  test("un sin proveedor con un código viejo igual a uno de DyG no se vincula por código", () => {
+    const c = cruzar([nuestro({ sku: "viejo", nombre: "AUTITO ROJO", codigos: ["125"] })], ix, DYG);
+    expect(c.seguros).toEqual([]);
+    // con las reglas de Coronel sí se vincularía (sus códigos no se confunden)
+    expect(cruzar([nuestro({ sku: "viejo", nombre: "AUTITO ROJO", codigos: ["125"] })], ix).seguros).toHaveLength(1);
+  });
+});
