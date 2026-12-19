@@ -1,12 +1,13 @@
 // Consulta la web de DyG desde nuestro servidor (DyG no deja consultarla desde el navegador).
 // Entra con el usuario del local (secretos DYG_USUARIO y DYG_CLAVE de Cloudflare: nunca en el código).
-// Sólo para el personal. Body: { codigos: string[] } o { texto: string }.
+// Sólo para el personal. Body: { codigos: string[] }, { texto: string } o { textos: string[] } (varias búsquedas en la misma sesión).
 import { NextResponse, type NextRequest } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { SesionDyg, codigoDyg, type ArticuloDyg } from "@/lib/proveedores/dyg";
 
 const MAX_CODIGOS = 60;
+const MAX_TEXTOS = 12;
 
 function secreto(nombre: "DYG_USUARIO" | "DYG_CLAVE"): string | undefined {
   try {
@@ -26,12 +27,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Falta cargar el usuario y la contraseña de DyG en Cloudflare (DYG_USUARIO y DYG_CLAVE)" }, { status: 503 });
   }
 
-  const cuerpo = (await req.json().catch(() => null)) as { codigos?: unknown; texto?: unknown } | null;
+  const cuerpo = (await req.json().catch(() => null)) as { codigos?: unknown; texto?: unknown; textos?: unknown } | null;
   const codigos = Array.isArray(cuerpo?.codigos)
     ? [...new Set(cuerpo.codigos.map((c) => codigoDyg(String(c))).filter(Boolean))].slice(0, MAX_CODIGOS)
     : [];
   const consulta = typeof cuerpo?.texto === "string" ? cuerpo.texto.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-  if (!codigos.length && consulta.length < 3) return NextResponse.json({ error: "Nada para buscar" }, { status: 400 });
+  const textos = Array.isArray(cuerpo?.textos)
+    ? [...new Set(cuerpo.textos.map((t) => String(t).replace(/\s+/g, " ").trim().slice(0, 60)).filter((t) => t.length >= 3))].slice(0, MAX_TEXTOS)
+    : [];
+  if (!codigos.length && consulta.length < 3 && !textos.length) return NextResponse.json({ error: "Nada para buscar" }, { status: 400 });
 
   const sesion = new SesionDyg();
   try {
@@ -46,6 +50,22 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       return NextResponse.json({ error: `DyG no respondió: ${e instanceof Error ? e.message : e}` }, { status: 502 });
     }
+  }
+
+  if (textos.length) {
+    const resultados: Record<string, ArticuloDyg[] | { error: string }> = {};
+    let k = 0;
+    await Promise.all(Array.from({ length: Math.min(3, textos.length) }, async () => {
+      while (k < textos.length) {
+        const t = textos[k++]!;
+        try {
+          resultados[t] = (await sesion.buscar(t)).slice(0, 50);
+        } catch (e) {
+          resultados[t] = { error: e instanceof Error ? e.message : String(e) };
+        }
+      }
+    }));
+    return NextResponse.json({ resultados });
   }
 
   // de a 3 a la vez, para no cargar su servidor
