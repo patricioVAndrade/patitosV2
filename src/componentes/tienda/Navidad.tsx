@@ -1,6 +1,6 @@
 // Decoración de Navidad de la tienda. Todo es dibujo propio (SVG/CSS), liviano y sin
 // movimiento si el teléfono tiene las animaciones desactivadas.
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 
 /** Gorrito de Papá Noel para ponerle al logo. */
 export function GorroPapaNoel({ className }: { className?: string }) {

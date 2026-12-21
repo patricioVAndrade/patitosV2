@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 import { ajustesWeb } from "@/lib/tienda/web";
 import { Acebo, HeroNavidad } from "@/componentes/tienda/Navidad";
 import {

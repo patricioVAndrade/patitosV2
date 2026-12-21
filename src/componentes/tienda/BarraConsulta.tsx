@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 import { useEffect, useRef } from "react";
 import { consulta, mensajeConsulta, useConsulta } from "@/lib/tienda/consulta";
 import { linkWhatsApp, nombreVisible, urlFoto } from "@/lib/formato";

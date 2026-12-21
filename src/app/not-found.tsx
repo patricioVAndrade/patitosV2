@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 
 export default function NoEncontrado() {
   return (

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 import { notFound, permanentRedirect } from "next/navigation";
 import { fichaProducto, redireccionProducto, relacionados } from "@/lib/catalogo";
 import { edadTexto, marcaVisible, moneda, nombreVisible, urlFoto, urlProducto } from "@/lib/formato";

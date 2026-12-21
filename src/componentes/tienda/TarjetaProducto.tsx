@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 import type { ItemCatalogo } from "@/lib/supabase/database.types";
 import { marcaVisible, moneda, nombreVisible, urlFoto, urlProducto } from "@/lib/formato";
 import { BotonWhatsApp } from "./BotonWhatsApp";

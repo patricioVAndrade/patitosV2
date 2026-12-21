@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/tienda/Enlace";
 import { Suspense } from "react";
 import { Logo } from "@/componentes/ui/Logo";
 import { Buscador } from "@/componentes/tienda/Buscador";
