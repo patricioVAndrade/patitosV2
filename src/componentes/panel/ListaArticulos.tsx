@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { guardarRecordado, leerRecordado, useAlturaRecordada } from "@/componentes/panel/recordar";
 import { useRouter } from "next/navigation";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
@@ -53,13 +54,31 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
   const [cargando, setCargando] = useState(true);
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
 
+  // lo buscado queda en la dirección (el botón «atrás» lo trae de vuelta) y se recuerda para la próxima vez;
+  // al volver se cargan los mismos que había («Cargar más» incluido) y se vuelve a la misma altura
+  const de = `${filtro}|${proveedor}|${texto}`;
+  const cargadosAntes = useRef(leerRecordado<{ de: string; n: number }>("articulos.cargados"));
+  useEffect(() => {
+    guardarRecordado("articulos.busqueda", { f: filtro, q: texto, prov: proveedor });
+    const u = new URL(window.location.href);
+    for (const [k, v] of [["q", texto], ["f", filtro], ["prov", proveedor]] as const) {
+      if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+    }
+    if (u.href !== window.location.href) window.history.replaceState(window.history.state, "", u);
+  }, [filtro, texto, proveedor]);
+  useEffect(() => { if (filas.length) guardarRecordado("articulos.cargados", { de, n: filas.length }); }, [de, filas.length]);
+  useAlturaRecordada("articulos", de, !cargando && filas.length > 0);
+
   const cargar = useCallback(async (desde: number) => {
     setCargando(true);
+    const antes = cargadosAntes.current;
+    cargadosAntes.current = undefined;
+    const cuantos = desde === 0 && antes?.de === `${filtro}|${proveedor}|${texto}` ? Math.max(POR_PAGINA, Math.min(antes.n, 500)) : POR_PAGINA;
     let q = supabase
       .from("productos")
       .select("id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes(ruta_thumb,orden)", { count: "exact" })
       .order("actualizado", { ascending: false })
-      .range(desde, desde + POR_PAGINA - 1);
+      .range(desde, desde + cuantos - 1);
     if (filtro === "ocultos") q = q.neq("estado", "publicado");
     // los que «faltan» cuentan todo lo que no está archivado (igual que los números del Inicio)
     if (["agotados", "sinfoto", "sinbarras", "sinmarca", "sinproveedor"].includes(filtro)) q = q.neq("estado", "archivado");

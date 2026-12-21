@@ -26,6 +26,13 @@ export type Fuente = {
   porFoto: boolean;
   /** cómo se llama el precio que se toma como costo («lista», «costo») */
   precio: string;
+  /** «Agregar por código»: el código como lo guardamos (null si no tiene el formato de este proveedor) */
+  normalizarCodigo: (codigo: string) => string | null;
+  ejemploCodigo: string;
+  /** las fichas de varios códigos en su web (null: no está) */
+  buscarCodigos: (codigos: string[]) => Promise<Record<string, ArticuloCoronel | null | "error">>;
+  /** el costo para nosotros de un artículo de su web */
+  costoDe: (a: ArticuloCoronel) => number | null;
 };
 
 /** Un cambio de costo de más de esto (50%) viene destildado: suele ser otro artículo, otra unidad o un costo viejo. */
@@ -91,9 +98,8 @@ export function PaginaProveedor({ fuente }: { fuente: Fuente }) {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">{fuente.nombre}: precios y vincular</h1>
+        <h2 className="text-lg font-semibold">Precios y vincular</h2>
         <p className="text-sm text-suave">{fuente.explicacion} No se cambia nada hasta que lo confirmes.</p>
-        <Link href="/panel/coronel/fotos" className="mt-1 inline-block text-sm underline underline-offset-2">Fotos de Coronel y DyG para artículos sin foto →</Link>
       </div>
 
       {!datos && (
@@ -223,7 +229,7 @@ function Precios({ datos, rehacer, avisar, fuente }: Props) {
                       onChange={(e) => { const s = new Set(fuera); if (e.target.checked) s.delete(c.p.id); else s.add(c.p.id); setFuera(s); }} />
                     <Miniatura ruta={c.p.thumb} />
                     <span className="min-w-0 flex-1 text-sm">
-                      <Link href={`/panel/articulos/${c.p.id}`} className="line-clamp-2 leading-tight hover:underline">{c.p.nombre}</Link>
+                      <Link href={`/panel/articulos/${c.p.id}`} target="_blank" className="line-clamp-2 leading-tight hover:underline">{c.p.nombre}</Link>
                       <span className="block text-xs text-suave">
                         {c.p.sku} · {c.art.codigo}{c.p.estado !== "publicado" ? " · oculto" : ""}
                         {grandes.has(c.p.id) && <> · <span className="font-medium text-amber-800">revisalo</span></>}
@@ -263,7 +269,7 @@ function Precios({ datos, rehacer, avisar, fuente }: Props) {
               <li key={p.id} className="flex items-center gap-3 p-2.5">
                 <Miniatura ruta={p.thumb} />
                 <span className="min-w-0 flex-1">
-                  <Link href={`/panel/articulos/${p.id}`} className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
+                  <Link href={`/panel/articulos/${p.id}`} target="_blank" className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
                   <span className="block text-xs text-suave">{p.sku} · {p.codigos.join(" · ")}</span>
                 </span>
               </li>
@@ -528,7 +534,7 @@ function Vincular({ datos, rehacer, avisar, fuente }: Props) {
                 <div className="flex items-center gap-3">
                   <Miniatura ruta={x.p.thumb} />
                   <span className="min-w-0 flex-1 text-sm">
-                    <Link href={`/panel/articulos/${x.p.id}`} className="line-clamp-2 font-medium leading-tight hover:underline">{x.p.nombre}</Link>
+                    <Link href={`/panel/articulos/${x.p.id}`} target="_blank" className="line-clamp-2 font-medium leading-tight hover:underline">{x.p.nombre}</Link>
                     <span className="block text-xs text-suave">{x.p.sku}{x.p.costo !== null ? ` · costo ${moneda(x.p.costo)}` : ""}
                       {x.porFoto && <> · <span className="font-medium text-coral">{x.candidatos[0]?.foto === 1 ? "encontrado por el código de barras" : "encontrado por foto"}</span></>}</span>
                   </span>
@@ -589,7 +595,7 @@ function Par({ p, art, d, nota, fuente }: { p: Nuestro; art: EnListaCoronel; d: 
       <span className="flex min-w-0 items-start gap-2">
         <Miniatura ruta={p.thumb} />
         <span className="min-w-0">
-          <Link href={`/panel/articulos/${p.id}`} className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
+          <Link href={`/panel/articulos/${p.id}`} target="_blank" className="line-clamp-2 leading-tight hover:underline">{p.nombre}</Link>
           <span className="block text-xs text-suave">{p.sku}</span>
         </span>
       </span>

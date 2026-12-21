@@ -7,7 +7,6 @@ import { useCargar } from "@/componentes/panel/useCargar";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora } from "@/lib/formato";
 import { revisarFotosCoronel } from "@/lib/proveedores/revisarFotos";
-import { FotosDyg } from "@/componentes/panel/FotosDyg";
 
 /** Los artículos sin foto que ya tienen foto en la web de Coronel. */
 export default function PaginaFotosCoronel() {
@@ -41,7 +40,7 @@ export default function PaginaFotosCoronel() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Fotos nuevas en Coronel</h1>
+        <h2 className="text-lg font-semibold">Fotos nuevas en Coronel</h2>
         <p className="text-sm text-suave">
           Artículos que acá no tienen foto y en la web de Coronel sí. Se revisa solo una vez por día al abrir el Inicio.
           Para usar una: abrí el artículo, <strong>clic derecho en la foto de Coronel → «Copiar imagen»</strong> y <strong>«Pegar foto»</strong> (o Ctrl+V).
@@ -73,7 +72,6 @@ export default function PaginaFotosCoronel() {
           </li>
         ))}
       </ul>
-      <FotosDyg />
     </div>
   );
 }

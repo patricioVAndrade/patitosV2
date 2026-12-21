@@ -76,7 +76,8 @@ test.describe("DyG: precios y vincular", () => {
     await nuevoArticulo(page, NOMBRE_VIEJO, { codigo: COD_VIEJO });
 
     await page.goto(enPanel("/panel/dyg"));
-    await expect(page.getByRole("heading", { name: "DyG: precios y vincular" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "DyG", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Precios y vincular" })).toBeVisible();
     await page.getByRole("button", { name: "Traer la lista de DyG" }).click();
     await expect(page.getByText(/Lista de DyG del .*: 603 artículos/)).toBeVisible({ timeout: 30_000 });
     expect(new Set(pedidos)).toEqual(new Set(["A", "E", "O", "I", "U"]));

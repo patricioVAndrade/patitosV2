@@ -1,4 +1,5 @@
 "use client";
+import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import { useMemo, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
@@ -29,7 +30,7 @@ export default function PaginaMarcas() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [nueva, setNueva] = useState("");
-  const [buscar, setBuscar] = useState("");
+  const [buscar, setBuscar] = useRecordado("marcas.buscar", "");
   const [elegidas, setElegidas] = useState<Set<number>>(new Set());
   const [destino, setDestino] = useState<number | "">("");
   const [ocupado, setOcupado] = useState(false);

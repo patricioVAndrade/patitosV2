@@ -1,4 +1,5 @@
 "use client";
+import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import Link from "next/link";
 import { useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
@@ -44,8 +45,9 @@ export default function PaginaVentas() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const hoy = hoyArgentina();
-  const [desde, setDesde] = useState(hoy);
-  const [hasta, setHasta] = useState(hoy);
+  // las fechas elegidas se recuerdan en el día (al otro día vuelve a «hoy»)
+  const [desde, setDesde] = useRecordado(`ventas.desde.${hoy}`, hoy);
+  const [hasta, setHasta] = useRecordado(`ventas.hasta.${hoy}`, hoy);
   const [descargando, setDescargando] = useState(false);
   const { datos, error, recargar } = useCargar(async () => {
     const { data, error } = await supabase.rpc("ventas_periodo", { p_desde: desde, p_hasta: hasta });

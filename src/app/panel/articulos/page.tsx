@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { ListaArticulos } from "@/componentes/panel/ListaArticulos";
 import { useCargar } from "@/componentes/panel/useCargar";
+import { leerRecordado } from "@/componentes/panel/recordar";
 import { IconoMas } from "@/componentes/ui/Iconos";
 
 function Articulos() {
@@ -18,13 +19,17 @@ function Articulos() {
     ]);
     return { categorias: cats.data ?? [], marcas: marcas.data ?? [], proveedores: provs.data ?? [] };
   });
+  // lo de la dirección (un enlace del Inicio, o «atrás»); si no trae nada, lo último que se buscó
+  const conDireccion = sp.has("q") || sp.has("f") || sp.has("prov");
+  const ultimo = conDireccion ? undefined : leerRecordado<{ f: string; q: string; prov: string }>("articulos.busqueda");
+  const inicial = { f: sp.get("f") ?? ultimo?.f ?? "", q: sp.get("q") ?? ultimo?.q ?? "", prov: sp.get("prov") ?? ultimo?.prov ?? "" };
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Artículos</h1>
         <Link href="/panel/articulos/nuevo" className="btn-primario"><IconoMas className="size-4" /> Nuevo</Link>
       </div>
-      {datos && <ListaArticulos filtroInicial={sp.get("f") ?? ""} textoInicial={sp.get("q") ?? ""} categorias={datos.categorias} marcas={datos.marcas} proveedores={datos.proveedores} proveedorInicial={sp.get("prov") ?? ""} />}
+      {datos && <ListaArticulos filtroInicial={inicial.f} textoInicial={inicial.q} categorias={datos.categorias} marcas={datos.marcas} proveedores={datos.proveedores} proveedorInicial={inicial.prov} />}
     </div>
   );
 }

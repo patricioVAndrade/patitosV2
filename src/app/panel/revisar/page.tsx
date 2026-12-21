@@ -1,4 +1,5 @@
 "use client";
+import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -41,7 +42,7 @@ function Revisar() {
 function SigueHabiendo() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
-  const [dias, setDias] = useState(60);
+  const [dias, setDias] = useRecordado("revisar.dias", 60);
   const [hechos, setHechos] = useState<Set<string>>(new Set());
   const { datos, error: errorCarga, recargar } = useCargar(async () => {
     const { data, error } = await supabase.rpc("pendientes_revision", { p_dias: dias, p_limite: 60 });

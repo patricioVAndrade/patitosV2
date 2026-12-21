@@ -121,9 +121,9 @@ export function FotosDyg() {
   }
 
   return (
-    <section className="space-y-3 border-t border-borde pt-4" data-testid="fotos-dyg">
+    <section className="space-y-3" data-testid="fotos-dyg">
       <div>
-        <h2 className="font-semibold">Fotos de DyG</h2>
+        <h2 className="text-lg font-semibold">Fotos de DyG</h2>
         <p className="text-sm text-suave">
           Busca en la web de DyG los artículos de DyG que acá no tienen foto, por su código y por nombres parecidos
           (el código a veces cambia). Elegí cuál es cada uno y se trae la foto.
@@ -140,7 +140,7 @@ export function FotosDyg() {
         {filas?.map(({ p, candidatos }) => (
           <li key={p.id} className="tarjeta space-y-2 p-3" data-testid="dyg-sin-foto">
             <div className="text-sm">
-              <Link href={`/panel/articulos/${p.id}`} className="font-medium leading-tight underline-offset-2 hover:underline">{p.nombre}</Link>
+              <Link href={`/panel/articulos/${p.id}`} target="_blank" className="font-medium leading-tight underline-offset-2 hover:underline">{p.nombre}</Link>
               <span className="block text-xs text-suave">{p.sku}{p.codigoDyg ? ` · DyG ${p.codigoDyg}` : ""}</span>
             </div>
             {candidatos.map((c) => (
@@ -179,7 +179,7 @@ export function FotosDyg() {
         <details className="text-sm text-suave">
           <summary className="cursor-pointer">Sin nada parecido en DyG ({sinNada.length})</summary>
           <ul className="mt-1 list-disc pl-5">
-            {sinNada.map((p) => <li key={p.id}><Link href={`/panel/articulos/${p.id}`} className="underline-offset-2 hover:underline">{p.nombre}</Link> · {p.sku}</li>)}
+            {sinNada.map((p) => <li key={p.id}><Link href={`/panel/articulos/${p.id}`} target="_blank" className="underline-offset-2 hover:underline">{p.nombre}</Link> · {p.sku}</li>)}
           </ul>
         </details>
       )}

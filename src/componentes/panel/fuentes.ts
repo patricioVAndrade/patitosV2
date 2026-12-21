@@ -1,7 +1,8 @@
 "use client";
 // De dónde sale la lista de cada proveedor para «Precios y vincular».
 import { articuloCoronel, deAPocos, listaCoronel, partesCodigo } from "@/lib/proveedores/coronel";
-import { DESCUENTO_DYG, leerCatalogoDyg, type ArticuloDyg } from "@/lib/proveedores/dyg";
+import { DESCUENTO_DYG, codigoDyg, leerCatalogoDyg, type ArticuloDyg } from "@/lib/proveedores/dyg";
+import type { ArticuloCoronel } from "@/lib/proveedores/coronel";
 import { esDeCoronel } from "./CoronelFactura";
 import type { Fuente } from "./PaginaProveedor";
 
@@ -15,6 +16,16 @@ export const FUENTE_CORONEL: Fuente = {
   cruce: { esCodigo: (c) => !!partesCodigo(c), vincularPorCodigo: true },
   porFoto: true,
   precio: "lista",
+  normalizarCodigo: (c) => { const p = partesCodigo(c); return p ? `${p.codtex}${p.codnum}` : null; },
+  ejemploCodigo: "AHC257169",
+  buscarCodigos: async (codigos) => {
+    const r: Record<string, ArticuloCoronel | null | "error"> = {};
+    await deAPocos(codigos, 3, async (c) => {
+      try { r[c] = await articuloCoronel(c); } catch { r[c] = "error"; }
+    });
+    return r;
+  },
+  costoDe: (a) => a.precioLista,
 };
 
 /**
@@ -60,7 +71,7 @@ export const FUENTE_DYG: Fuente = {
     return catalogo.map((a) => ({
       codigo: a.codigo,
       nombre: a.nombre,
-      precioLista: a.precioLista === null ? null : Math.round(a.precioLista * (1 - DESCUENTO_DYG) * 100) / 100,
+      precioLista: FUENTE_DYG.costoDe(a),
       barras: [],
     }));
   },
@@ -70,4 +81,27 @@ export const FUENTE_DYG: Fuente = {
   cruce: { esCodigo: (c) => /^\d{1,6}$/.test(c), vincularPorCodigo: false },
   porFoto: false,
   precio: "costo",
+  // como en la web («054738») o como en la factura («54738»)
+  normalizarCodigo: (c) => { const d = /^\s*\d+\s*$/.test(c) ? codigoDyg(c) : ""; return d && d.length <= 6 ? d : null; },
+  ejemploCodigo: "54738",
+  buscarCodigos: async (codigos) => {
+    const r: Record<string, ArticuloCoronel | null | "error"> = {};
+    for (let i = 0; i < codigos.length; i += 20) {
+      const parte = codigos.slice(i, i + 20);
+      try {
+        const res = await fetch("/panel/proveedor/dyg", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ codigos: parte }) });
+        const j = (await res.json().catch(() => ({}))) as { articulos?: Record<string, ArticuloDyg | null | { error: string }>; error?: string };
+        if (!res.ok || !j.articulos) throw new Error(j.error ?? `DyG no respondió (${res.status})`);
+        for (const c of parte) {
+          const a = j.articulos[c];
+          r[c] = a && "error" in a ? "error" : a ?? null;
+        }
+      } catch (e) {
+        if (i === 0 && codigos.length <= 20) throw e;
+        for (const c of parte) r[c] = "error";
+      }
+    }
+    return r;
+  },
+  costoDe: (a) => (a.precioLista === null ? null : Math.round(a.precioLista * (1 - DESCUENTO_DYG) * 100) / 100),
 };

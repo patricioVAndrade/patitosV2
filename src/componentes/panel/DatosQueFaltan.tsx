@@ -1,4 +1,5 @@
 "use client";
+import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import Link from "next/link";
 import { useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
@@ -37,6 +38,8 @@ export function DatosQueFaltan() {
   }
 
   if (errorCarga && !datos) return <ErrorCarga error={errorCarga} reintentar={recargar} />;
+  const [abiertos, setAbiertos] = useRecordado<string[]>("faltan.abiertos", []);
+  useAlturaRecordada("faltan", "", !!datos);
   if (!datos) return <p className="text-suave">Cargando…</p>;
   const grupos = GRUPOS.filter(({ g }) => (datos[g]?.total ?? 0) > 0);
   if (!grupos.length) return <p className="tarjeta p-6 text-center">No falta nada 🎉</p>;
@@ -47,7 +50,8 @@ export function DatosQueFaltan() {
       {grupos.map(({ g, titulo, porque }) => {
         const { total, items } = datos[g]!;
         return (
-          <details key={g} className="tarjeta group p-0">
+          <details key={g} className="tarjeta group p-0" open={abiertos.includes(g)}
+            onToggle={(e) => { const abierto = e.currentTarget.open; setAbiertos((a) => (abierto ? [...new Set([...a, g])] : a.filter((x) => x !== g))); }}>
             <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{titulo}</span>

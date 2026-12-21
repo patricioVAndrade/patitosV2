@@ -1,4 +1,5 @@
 "use client";
+import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -11,7 +12,7 @@ import { detalle, verbo, type Nombres } from "@/lib/historial";
 
 const POR_PAGINA = 50;
 export default function PaginaHistorial() {
-  const [pag, setPag] = useState(1);
+  const [pag, setPag] = useRecordado("historial.pagina", 1);
   const { perfil } = usePanel();
   const router = useRouter();
   const habilitado = puede.verHistorial(perfil.rol);

@@ -2,6 +2,7 @@
 // Escanear los códigos que faltan: los artículos sin código de barras, de a uno y con su foto, para
 // buscarlos en el estante y pasarles el escáner (la cámara del celular o un lector USB).
 // Sirve sobre todo para lo de DyG, que no publica códigos de barras.
+import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
@@ -22,8 +23,8 @@ export default function PaginaEscanearCodigos() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [proveedores, setProveedores] = useState<{ id: number; nombre: string }[]>([]);
-  const [proveedor, setProveedor] = useState("");
-  const [texto, setTexto] = useState("");
+  const [proveedor, setProveedor] = useRecordado("escanear.proveedor", "");
+  const [texto, setTexto] = useRecordado("escanear.texto", "");
   const [filas, setFilas] = useState<Fila[] | null>(null);
   const [total, setTotal] = useState(0);
   const [i, setI] = useState(0);
