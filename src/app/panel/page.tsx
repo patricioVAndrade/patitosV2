@@ -7,6 +7,30 @@ import { IconoCaja, IconoEscanear } from "@/componentes/ui/Iconos";
 import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { AvisoFotosCoronel } from "@/componentes/panel/AvisoFotosCoronel";
+import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { puede } from "@/lib/permisos";
+
+/** Para el administrador: si hubo errores en las últimas 24 horas, un aviso que lleva al registro. */
+function ErroresRecientes() {
+  const { perfil } = usePanel();
+  const admin = puede.verHistorial(perfil.rol);
+  const { datos } = useCargar(async () => {
+    if (!admin) return 0;
+    const { count } = await supabaseNavegador().from("registro").select("id", { count: "exact", head: true })
+      .eq("nivel", "error").gte("fecha", new Date(Date.now() - 24 * 3600_000).toISOString());
+    return count ?? 0;
+  }, [admin]);
+  if (!datos) return null;
+  return (
+    <Link href="/panel/registro" className="tarjeta flex items-center gap-3 border-red-300 bg-red-50 p-4 hover:border-coral" data-testid="aviso-errores">
+      <span className="text-2xl" aria-hidden>⚠️</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{datos === 1 ? "Hubo 1 error" : `Hubo ${datos} errores`} en las últimas 24 horas</span>
+        <span className="block text-sm text-suave">Tocá para ver qué pasó en el registro de eventos</span>
+      </span>
+    </Link>
+  );
+}
 
 /** Cuánta gente hay ahora en la web (se actualiza cada 30 s). */
 function EnLaWeb() {
@@ -68,6 +92,7 @@ function Inicio() {
           </Link>
         ))}
       </section>
+      <ErroresRecientes />
       <EnLaWeb />
       <AvisoFotosCoronel />
       {!!aRevisar && (

@@ -159,6 +159,7 @@ export type ResultadoCodigo =
 export type Database = {
   public: {
     Tables: {
+      registro: Tabla<FilaRegistro, "nivel" | "origen" | "evento" | "mensaje">;
       productos: Tabla<Producto, "nombre" | "categoria_id">;
       codigos: Tabla<Codigo, "codigo" | "producto_id" | "tipo">;
       imagenes: Tabla<Imagen, "producto_id" | "ruta_thumb" | "ruta_full">;
@@ -210,6 +211,7 @@ export type Database = {
         Returns: { publicados: number; borradores: number; archivados: number; agotados: number; sin_foto: number; sin_marca: number; hoy: number };
       };
       precio_sugerido: { Args: { p_costo: number }; Returns: number | null };
+      registrar_evento: { Args: { p: Json }; Returns: undefined };
       latido: {
         Args: { p_sesion: string; p_ruta: string; p_nueva: boolean; p_movil?: boolean | null; p_origen?: string | null };
         Returns: undefined;
@@ -351,4 +353,11 @@ export type VisitasPanel = {
   mas_vistos: PaginaVista[];
   paginas: PaginaVista[];
   origenes: { origen: string; n: number }[];
+};
+
+/** Un evento del registro (errores, avisos y lo que pasa solo). */
+export type FilaRegistro = {
+  id: number; fecha: string; nivel: "error" | "aviso" | "info"; origen: "panel" | "tienda" | "servidor" | "automatico";
+  evento: string; mensaje: string; pantalla: string | null; usuario_id: string | null; usuario: string | null;
+  dispositivo: string | null; version: string | null; detalle: Json | null;
 };

@@ -4,6 +4,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { registrarServidor } from "@/lib/registroServidor";
 import { ESQUEMA_IA, PEDIDO_IA, jsonDeRespuesta, type HojaLeida } from "@/lib/facturas/foto";
 
 const MODELO = "@cf/qwen/qwen3.8-27b";
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
     const m = (e as Error).message ?? "";
     console.error("factura-foto", m);
     const detalle = m.slice(0, 160);
+    await registrarServidor(supabase, { nivel: /4006|daily free allocation|neurons|3040|capacity|too many|rate limit/i.test(m) ? "aviso" : "error",
+      evento: "factura_ia", mensaje: `La IA no pudo leer una factura: ${detalle}`, detalle: { error: e, fotos: fotos.map((f) => ({ tipo: f.type, kb: Math.round(f.size / 1024) })) } });
     // cupo diario gratis terminado (Cloudflare: 4006, «daily free allocation» de «neurons»)
     if (/4006|daily free allocation|neurons/i.test(m)) {
       return NextResponse.json({ error: `Se terminó el cupo gratis de lectura de hoy. Se renueva a las 21 h (hora de Argentina). (${detalle})` }, { status: 429 });

@@ -3,6 +3,7 @@
 // Sólo para el personal. Body: { codigos: string[] }, { texto: string } o { textos: string[] } (varias búsquedas en la misma sesión).
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { registrarServidor } from "@/lib/registroServidor";
 import { SesionDyg, codigoDyg, type ArticuloDyg } from "@/lib/proveedores/dyg";
 import { secretoDyg as secreto } from "@/lib/proveedores/dygServidor";
 
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest) {
   try {
     await sesion.entrar(usuario, clave);
   } catch (e) {
+    await registrarServidor(supabase, { evento: "dyg", mensaje: `No se pudo entrar a la web de DyG: ${e instanceof Error ? e.message : e}`, detalle: e });
     return NextResponse.json({ error: `No se pudo entrar a la web de DyG: ${e instanceof Error ? e.message : e}` }, { status: 502 });
   }
 
@@ -40,6 +42,7 @@ export async function POST(req: NextRequest) {
     try {
       return NextResponse.json({ articulos: (await sesion.buscar(consulta)).slice(0, 12) });
     } catch (e) {
+      await registrarServidor(supabase, { evento: "dyg", mensaje: `DyG no respondió a una búsqueda: ${e instanceof Error ? e.message : e}`, detalle: { error: e, consulta } });
       return NextResponse.json({ error: `DyG no respondió: ${e instanceof Error ? e.message : e}` }, { status: 502 });
     }
   }

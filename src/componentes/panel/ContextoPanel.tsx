@@ -1,5 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useState } from "react";
+import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { registrar } from "@/lib/registro";
 import type { Perfil } from "@/lib/supabase/database.types";
 
 type TipoAviso = "ok" | "error" | "info";
@@ -10,6 +12,10 @@ const Ctx = createContext<{ perfil: Perfil; avisar: (texto: string, tipo?: TipoA
 export function ProveedorPanel({ perfil, children }: { perfil: Perfil; children: React.ReactNode }) {
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const avisar = useCallback((texto: string, tipo: TipoAviso = "ok") => {
+    // cada aviso queda en el registro: los rojos como error y los demás como lo que se hizo
+    registrar(supabaseNavegador(), tipo === "error"
+      ? { nivel: "error", origen: "panel", evento: "aviso", mensaje: texto }
+      : { nivel: "info", origen: "panel", evento: tipo === "ok" ? "accion" : "info", mensaje: texto });
     const id = Date.now() + Math.random();
     setAvisos((a) => [...a.slice(-2), { id, texto, tipo }]);
     setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), tipo === "error" ? 6000 : 2800);

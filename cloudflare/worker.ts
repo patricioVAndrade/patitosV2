@@ -18,6 +18,20 @@ const SUPABASE = typeof __SUPABASE_URL__ !== "undefined" ? __SUPABASE_URL__ : un
 const ANON = typeof __SUPABASE_ANON_KEY__ !== "undefined" ? __SUPABASE_ANON_KEY__ : undefined;
 const HOST_TIENDA = typeof __SITIO_URL__ !== "undefined" && __SITIO_URL__ ? new URL(__SITIO_URL__).hostname : undefined;
 
+/** Si la caché no puede funcionar, la tienda anda igual (más lenta): queda en el registro, como mucho cada 10 minutos. */
+let ultimoAviso = 0;
+let ctxActual: Contexto | null = null;
+function avisarFalla(mensaje: string) {
+  if (Date.now() - ultimoAviso < 600_000) return;
+  ultimoAviso = Date.now();
+  const p = fetch(`${SUPABASE}/rest/v1/rpc/registrar_evento`, {
+    method: "POST",
+    headers: { apikey: ANON!, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p: { nivel: "aviso", origen: "servidor", evento: "cache_tienda", mensaje } }),
+  }).catch(() => {});
+  ctxActual?.waitUntil(p);
+}
+
 /** La versión del catálogo, preguntada como mucho cada 15 segundos por cada copia del programa. */
 let version: { valor: string; hasta: number } | null = null;
 let pidiendo: Promise<string | null> | null = null;
@@ -30,12 +44,13 @@ async function versionCatalogo(): Promise<string | null> {
         headers: { apikey: ANON!, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
         signal: AbortSignal.timeout(3000),
       });
-      if (!r.ok) return null;
+      if (!r.ok) { avisarFalla(`La base respondió ${r.status} al pedir la versión del catálogo`); return null; }
       const valor = (await r.json()) as unknown;
-      if (typeof valor !== "string" || !valor) return null;
+      if (typeof valor !== "string" || !valor) { avisarFalla("La versión del catálogo vino vacía"); return null; }
       version = { valor, hasta: Date.now() + 15_000 };
       return valor;
-    } catch {
+    } catch (e) {
+      avisarFalla(`No se pudo pedir la versión del catálogo: ${e instanceof Error ? e.message : e}`);
       return null;
     } finally {
       pidiendo = null;
@@ -47,6 +62,7 @@ async function versionCatalogo(): Promise<string | null> {
 export default {
   async fetch(req: Request, env: unknown, ctx: Contexto): Promise<Response> {
     const h = handler as Manejador;
+    ctxActual = ctx;
     if (!SUPABASE || !ANON || !HOST_TIENDA || !esCacheable(req, HOST_TIENDA)) return h.fetch(req, env, ctx);
     const v = await versionCatalogo();
     if (!v) return h.fetch(req, env, ctx);

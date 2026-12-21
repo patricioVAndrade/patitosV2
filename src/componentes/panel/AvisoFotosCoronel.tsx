@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { registrar } from "@/lib/registro";
 import { useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { CADA_CUANTO_MS, revisarFotosCoronel } from "@/lib/proveedores/revisarFotos";
@@ -30,10 +31,16 @@ export function AvisoFotosCoronel() {
       // en las pruebas automáticas no se consulta la web de Coronel por su cuenta
       if (!vieja || Date.now() - candado < 10 * 60 * 1000 || navigator.webdriver) return;
       try { localStorage.setItem(CANDADO, String(Date.now())); } catch { /* idem */ }
+      const t0 = Date.now();
       try {
         await revisarFotosCoronel(supabase);
-        await contar();
-      } catch { /* Coronel no respondió: se reintenta otro día */ }
+        const despues = await contar();
+        registrar(supabase, { nivel: "info", origen: "automatico", evento: "fotos_coronel",
+          mensaje: `Revisión diaria de fotos en Coronel: ${despues?.articulos.length ?? 0} artículos sin foto tienen foto allá`, detalle: { segundos: Math.round((Date.now() - t0) / 1000) } });
+      } catch (e) {
+        // Coronel no respondió: se reintenta otro día
+        registrar(supabase, { nivel: "aviso", origen: "automatico", evento: "fotos_coronel", mensaje: "La revisión diaria de fotos en Coronel no pudo terminar (se reintenta otro día)", detalle: e });
+      }
       finally { try { localStorage.removeItem(CANDADO); } catch { /* idem */ } }
     })();
     return () => { vivo = false; };

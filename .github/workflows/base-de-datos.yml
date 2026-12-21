@@ -74,3 +74,12 @@ jobs:
       - name: Aplicar migraciones
         run: |
           if [ "$DESTINO" = "--db-url" ]; then supabase db push --db-url "$DB_URL" --include-all --yes; else supabase db push --linked --include-all --yes; fi
+      - name: Anotar en el registro de eventos
+        # solo en producción, y solo si hay dirección directa de la base
+        if: always() && (inputs.entorno || 'prueba') == 'produccion' && env.DB_URL != ''
+        env:
+          ESTADO: ${{ job.status }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$ESTADO" = "success" ]; then N=info; M="Cambios de la base aplicados en producción"; else N=error; M="Fallaron los cambios de la base en producción ($ESTADO)"; fi
+          psql "$DB_URL" -qc "insert into public.registro (nivel, origen, evento, mensaje, detalle) values ('$N', 'automatico', 'base_de_datos', '$M', jsonb_build_object('ejecucion', '$LINK', 'version', '${GITHUB_SHA::7}'))" || echo "::warning::No se pudo anotar en el registro"

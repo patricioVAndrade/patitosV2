@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import type { Perfil } from "@/lib/supabase/database.types";
 import { ProveedorPanel } from "./ContextoPanel";
+import { escucharErrores } from "@/lib/registro";
 import { NavPanel } from "./NavPanel";
 
 export function GuardiaPanel({ children }: { children: React.ReactNode }) {
@@ -14,6 +15,8 @@ export function GuardiaPanel({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const ruta = usePathname();
   const [perfil, setPerfil] = useState<Perfil | null>(null);
+  // los errores de programa que no agarró nadie van al registro de eventos (desde que abre el panel)
+  useEffect(() => escucharErrores(supabase, "panel"), [supabase]);
 
   useEffect(() => {
     let vivo = true;

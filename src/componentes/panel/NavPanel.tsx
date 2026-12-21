@@ -27,6 +27,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/cartitas", texto: "Cartas Papá Noel", Icono: IconoCarta, detalle: "Lo que piden en las cartitas, con descarga en Excel" },
     { href: "/panel/marca-agua", texto: "Marca de agua", Icono: IconoFotos, detalle: "El logo en las fotos de la página" },
     ...(puede.verHistorial(perfil.rol) ? [{ href: "/panel/historial", texto: "Historial", Icono: IconoReloj, detalle: "Quién cambió qué y cuándo" }] : []),
+    ...(puede.verHistorial(perfil.rol) ? [{ href: "/panel/registro", texto: "Registro de eventos", Icono: IconoVerificar, detalle: "Errores, avisos y lo que pasa solo" }] : []),
     ...(puede.administrarUsuarios(perfil.rol) ? [{ href: "/panel/usuarios", texto: "Usuarios", Icono: IconoUsuarios, detalle: "Aprobar y bloquear al personal" }] : []),
   ];
 }

@@ -10,6 +10,7 @@ import { ajustesWeb } from "@/lib/tienda/web";
 import { AvisoWeb } from "@/componentes/tienda/AvisoWeb";
 import { GorroPapaNoel, Guirnalda } from "@/componentes/tienda/Navidad";
 import { ContadorVisitas } from "@/componentes/tienda/ContadorVisitas";
+import { RegistroErroresTienda } from "@/componentes/tienda/RegistroErrores";
 
 export default async function TiendaLayout({ children }: { children: React.ReactNode }) {
   const [categorias, especiales, web] = await Promise.all([categoriasConArticulos(), hayOfertasYNovedades(), ajustesWeb()]);
@@ -45,6 +46,7 @@ export default async function TiendaLayout({ children }: { children: React.React
       <Pie navidad={navidad} />
       <BarraConsulta />
       <Suspense><ContadorVisitas /></Suspense>
+      <RegistroErroresTienda />
     </div>
   );
 }

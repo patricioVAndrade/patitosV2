@@ -4,6 +4,7 @@
 // Sólo para el personal. Body: { texto: string }.
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { registrarServidor } from "@/lib/registroServidor";
 import { SesionDyg } from "@/lib/proveedores/dyg";
 import { secretoDyg } from "@/lib/proveedores/dygServidor";
 
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
   try {
     await sesion.entrar(usuario, clave);
   } catch (e) {
+    await registrarServidor(supabase, { evento: "dyg", mensaje: `No se pudo entrar a la web de DyG (catálogo): ${e instanceof Error ? e.message : e}`, detalle: e });
     return NextResponse.json({ error: `No se pudo entrar a la web de DyG: ${e instanceof Error ? e.message : e}` }, { status: 502 });
   }
 
@@ -44,6 +46,7 @@ export async function POST(req: NextRequest) {
       // marca de fin: si la conexión se corta antes, el navegador lo sabe
       await w.write(new TextEncoder().encode("<!--fin-catalogo-dyg-->"));
     } catch (e) {
+      await registrarServidor(supabase, { evento: "dyg", mensaje: `Falló el catálogo de DyG («${texto}»): ${e instanceof Error ? e.message : e}`, detalle: e });
       await w.write(new TextEncoder().encode(`<!--error-catalogo-dyg:${e instanceof Error ? e.message : e}-->`)).catch(() => {});
     } finally {
       clearInterval(latido);

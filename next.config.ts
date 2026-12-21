@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { execSync } from "node:child_process";
 
 // ---------------------------------------------------------------------------
 // Separación por dominio:
@@ -23,7 +24,12 @@ const RUTAS_TIENDA: [string, string][] = [
   ["/api/catalogo", "/api/catalogo"],
 ];
 
+// La versión publicada (commit), para el registro de eventos
+let version: string | undefined;
+try { version = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { version = process.env.GITHUB_SHA?.slice(0, 7); }
+
 const config: NextConfig = {
+  env: { NEXT_PUBLIC_VERSION: version ?? "local" },
   // "standalone" = servidor Node independiente: se puede alojar en cualquier lado
   // (Vercel, Railway, Render, un VPS con Docker…) sin cambiar código.
   output: "standalone",

@@ -44,3 +44,12 @@ jobs:
           name: backup-${{ github.run_id }}
           path: backup/
           retention-days: 30
+      - name: Anotar en el registro de eventos
+        if: always()
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_PRODUCCION }}
+          ESTADO: ${{ job.status }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$ESTADO" = "success" ]; then N=info; M="Copia de seguridad diaria hecha"; else N=error; M="Falló la copia de seguridad diaria ($ESTADO)"; fi
+          psql "$DB_URL" -qc "insert into public.registro (nivel, origen, evento, mensaje, detalle) values ('$N', 'automatico', 'backup', '$M', jsonb_build_object('ejecucion', '$LINK'))" || echo "::warning::No se pudo anotar en el registro"

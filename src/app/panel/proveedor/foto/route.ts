@@ -4,6 +4,7 @@
 // Cloudflare eso necesita la opción allow_custom_ports de wrangler.jsonc.)
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { registrarServidor } from "@/lib/registroServidor";
 import { CORONEL } from "@/lib/proveedores/coronel";
 import { DYG } from "@/lib/proveedores/dyg";
 
@@ -56,6 +57,7 @@ export async function GET(req: NextRequest) {
     try {
       r = await pedir(sinCifrar);
     } catch (e2) {
+      await registrarServidor(supabase, { nivel: "aviso", evento: "foto_proveedor", mensaje: `El proveedor no respondió al pedir una foto (${motivo(e1)} / ${motivo(e2)})`, detalle: { url: url.toString() } });
       return new NextResponse(`El proveedor no respondió (${motivo(e1)} / ${motivo(e2)})`, { status: 502 });
     }
   }
