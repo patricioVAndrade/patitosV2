@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { conBusqueda } from "@/lib/buscarPanel";
 import { esCodigoDeBarras, moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { mensajeError } from "@/lib/errores";
 import type { Disponibilidad, EstadoProducto } from "@/lib/supabase/database.types";
@@ -158,7 +159,7 @@ export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: 
     const t = setTimeout(async () => {
       let q = supabase.from("productos").select("id,sku,nombre,precio,imagenes(ruta_thumb)")
         .order("orden", { referencedTable: "imagenes" }).limit(1, { referencedTable: "imagenes" }).limit(8);
-      for (const p of palabras) q = q.ilike("busqueda", `%${p}%`);
+      q = conBusqueda(q, palabras);
       const { data } = await q;
       setOpciones((data ?? []) as unknown as typeof opciones);
     }, 300);
@@ -173,7 +174,7 @@ export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: 
       </Link>
       <details className="mt-3">
         <summary className="cursor-pointer text-sm text-suave">¿Ya está cargado con otro código? Asignale este</summary>
-        <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscá por nombre…" className="campo mt-2" aria-label="Buscar artículo para asignar" />
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscá por nombre o código del proveedor…" className="campo mt-2" aria-label="Buscar artículo para asignar" />
         <ul className="mt-2 space-y-1.5" data-testid="asignar-opciones">
           {opciones.map((o) => (
             <li key={o.id} className="flex items-center gap-2 rounded-xl border border-borde bg-white p-1.5 text-sm">

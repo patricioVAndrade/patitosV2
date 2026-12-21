@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { conBusqueda } from "@/lib/buscarPanel";
 import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { conRecargo, valorCuota, type FormaPago } from "@/lib/mostrador";
 import type { ConsultaMostrador } from "@/lib/supabase/database.types";
@@ -20,7 +21,7 @@ export function BuscarPorNombre({ alElegir }: { alElegir: (sku: string) => void 
     let vigente = true;
     const t = setTimeout(async () => {
       let q = supabase.from("productos").select("id,sku,nombre,precio").neq("estado", "archivado").order("nombre").limit(8);
-      for (const p of palabras) q = q.ilike("busqueda", `%${p}%`);
+      q = conBusqueda(q, palabras);
       const { data } = await q;
       if (vigente) setOpciones(data ?? []);
     }, 250);
@@ -28,7 +29,7 @@ export function BuscarPorNombre({ alElegir }: { alElegir: (sku: string) => void 
   }, [texto, supabase]);
   return (
     <div>
-      <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="…o buscá por nombre (si no tiene código)" aria-label="Buscar por nombre" className="campo" />
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="…o buscá por nombre o código del proveedor" aria-label="Buscar por nombre" className="campo" />
       {opciones.length > 0 && (
         <ul className="mt-1 divide-y divide-borde overflow-hidden rounded-xl border border-borde bg-white" data-testid="por-nombre">
           {opciones.map((o) => (
@@ -42,7 +43,7 @@ export function BuscarPorNombre({ alElegir }: { alElegir: (sku: string) => void 
           ))}
         </ul>
       )}
-      {texto.trim().length > 2 && opciones.length === 0 && <p className="mt-1 text-xs text-suave">No hay artículos con ese nombre.</p>}
+      {texto.trim().length > 2 && opciones.length === 0 && <p className="mt-1 text-xs text-suave">No hay artículos con ese nombre o código.</p>}
     </div>
   );
 }

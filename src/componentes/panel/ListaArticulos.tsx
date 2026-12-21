@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
+import { codigoExactoPrimero, codigosVisibles, conBusqueda } from "@/lib/buscarPanel";
 import { mensajeError } from "@/lib/errores";
 import type { Disponibilidad, EstadoProducto } from "@/lib/supabase/database.types";
 import { usePanel } from "./ContextoPanel";
@@ -22,6 +23,7 @@ interface Fila {
   categorias: { nombre: string } | null;
   marcas: { nombre: string } | null;
   imagenes: { ruta_thumb: string; orden: number }[];
+  codigos: { codigo: string; tipo: string }[];
 }
 
 const FILTROS = [
@@ -76,7 +78,7 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
     const cuantos = desde === 0 && antes?.de === `${filtro}|${proveedor}|${texto}` ? Math.max(POR_PAGINA, Math.min(antes.n, 500)) : POR_PAGINA;
     let q = supabase
       .from("productos")
-      .select("id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes(ruta_thumb,orden)", { count: "exact" })
+      .select("id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes(ruta_thumb,orden),codigos(codigo,tipo)", { count: "exact" })
       .order("actualizado", { ascending: false })
       .range(desde, desde + cuantos - 1);
     if (filtro === "ocultos") q = q.neq("estado", "publicado");
@@ -92,11 +94,11 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
     // campos calculados en la base (sin_foto / sin_barras)
     if (filtro === "sinfoto") q = q.filter("sin_foto", "is", true);
     if (filtro === "sinbarras") q = q.filter("sin_barras", "is", true);
-    for (const p of palabrasBusqueda(texto)) q = q.ilike("busqueda", `%${p}%`);
+    q = conBusqueda(q, palabrasBusqueda(texto));
     const { data, count, error } = await q;
     setCargando(false);
     if (error) return avisar(mensajeError(error), "error");
-    const nuevas = (data ?? []) as unknown as Fila[];
+    const nuevas = codigoExactoPrimero((data ?? []) as unknown as Fila[], texto);
     setFilas((f) => (desde === 0 ? nuevas : [...f, ...nuevas]));
     setTotal(count ?? 0);
   }, [supabase, filtro, proveedor, texto, avisar]);
@@ -127,7 +129,7 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
     <div className="space-y-3">
       <label className="flex items-center gap-2 rounded-xl border border-borde bg-white px-3 py-2">
         <IconoBuscar className="size-5 text-suave" />
-        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre o SKU" aria-label="Buscar artículos" className="w-full bg-transparent outline-none" />
+        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, código o SKU" aria-label="Buscar artículos" className="w-full bg-transparent outline-none" />
       </label>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
         {FILTROS.map((x) => (
@@ -178,6 +180,7 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
                 <div className="min-w-0">
                   <p className="line-clamp-2 text-sm font-medium leading-tight">{f.nombre}</p>
                   <p className="truncate text-xs text-suave">{f.sku} · {f.marcas?.nombre ?? f.categorias?.nombre}{f.precio !== null ? ` · ${moneda(f.precio)}` : ""}</p>
+                  {codigosVisibles(f.codigos, texto).length > 0 && <p className="truncate text-xs text-suave">Cód. {codigosVisibles(f.codigos, texto).join(" · ")}</p>}
                   <EstadoChips estado={f.estado} disponibilidad={f.disponibilidad} />
                 </div>
               </Link>

@@ -6,6 +6,7 @@ import { useAlturaRecordada, useRecordado } from "@/componentes/panel/recordar";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { conBusqueda } from "@/lib/buscarPanel";
 import { esCodigoDeBarras, moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { codigoBarrasValido } from "@/lib/ean13";
 import { mensajeError } from "@/lib/errores";
@@ -44,7 +45,7 @@ export default function PaginaEscanearCodigos() {
       .order("creado", { ascending: false }).range(0, CUANTOS - 1);
     if (proveedor === "sin") q = q.is("proveedor_id", null);
     else if (proveedor) q = q.eq("proveedor_id", Number(proveedor));
-    for (const p of palabrasBusqueda(texto)) q = q.ilike("busqueda", `%${p}%`);
+    q = conBusqueda(q, palabrasBusqueda(texto));
     const { data, count, error } = await q;
     if (error) return avisar(mensajeError(error), "error");
     setFilas((data ?? []) as unknown as Fila[]);
@@ -103,7 +104,7 @@ export default function PaginaEscanearCodigos() {
           {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           <option value="sin">Sin proveedor</option>
         </select>
-        <input className="campo" placeholder="Buscar por nombre (ej.: spiderman ditoys)" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar" />
+        <input className="campo" placeholder="Buscar por nombre o código del proveedor" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar" />
       </div>
 
       {filas === null ? <p className="text-sm text-suave">Cargando…</p> : !actual ? (
