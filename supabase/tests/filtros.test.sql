@@ -53,6 +53,10 @@ select pg_temp.ok(not (select sin_barras(p) from productos p where id = (select 
 select pg_temp.ok(not (select sin_barras(p) from productos p where id = (select id from a where n = 'viejo')), 'EAN del sistema anterior también cuenta');
 select pg_temp.ok((select sin_foto(p) from productos p where id = (select id from a where n = 'sin')), 'sin fotos: sin_foto');
 
+-- buscar por código: con un espacio en cada punta, en minúscula, y vacío si no tiene ninguno
+select pg_temp.ok((select codigos_texto(p) from productos p where id = (select id from a where n = 'sin')) = ' colo281997 ', 'los códigos del artículo, para buscar');
+select pg_temp.ok(exists (select 1 from productos p where codigos_texto(p) ilike '%281997%' and id = (select id from a where n = 'sin')), 'se encuentra por un pedazo del código');
+
 -- el Inicio cuenta los ocultos sin foto, igual que la lista
 update productos set estado = 'borrador' where id = (select id from a where n = 'sin');
 select pg_temp.ok((resumen_panel() ->> 'sin_foto')::int = (select count(*) from productos p where estado <> 'archivado' and sin_foto(p)), 'el contador de Inicio coincide con el filtro de la lista');
@@ -63,6 +67,7 @@ select pg_temp.ok((resumen_panel() ->> 'sin_foto')::int = (select count(*) from 
 reset role;
 select pg_temp.como(null);
 select pg_temp.falla($$select count(*) from productos p where sin_barras(p)$$, '42501', 'anónimo no usa el filtro');
+select pg_temp.falla($$select count(*) from productos p where codigos_texto(p) ilike '%281997%'$$, '42501', 'anónimo no ve los códigos');
 
 reset role;
 rollback;
