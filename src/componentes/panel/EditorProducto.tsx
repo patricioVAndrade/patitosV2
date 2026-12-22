@@ -52,7 +52,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
 }) {
   const supabase = supabaseNavegador();
   const router = useRouter();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const p = iniciales.producto;
   const b = p ?? iniciales.base ?? null; // de dónde salen los valores iniciales (el mismo artículo o el que se duplica)
   const pre = iniciales.prefill ?? {};
@@ -300,7 +300,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   }
 
   async function eliminar() {
-    if (!p || !confirm(`¿Eliminar definitivamente "${p.nombre}"?\n\nSi solo querés que no se vea, usá "Oculto" o "Archivado" (se puede deshacer).`)) return;
+    if (!p || !await confirmar(`¿Eliminar definitivamente "${p.nombre}"?\n\nSi solo querés que no se vea, usá "Oculto" o "Archivado" (se puede deshacer).`)) return;
     const { data: tarjeta } = await supabase.from("tarjetas").select("ruta").eq("producto_id", p.id).maybeSingle();
     const { error } = await supabase.from("productos").delete().eq("id", p.id);
     if (error) return avisar(mensajeError(error), "error");

@@ -22,7 +22,7 @@ const GRUPOS: { g: GrupoFaltante; titulo: string; porque: string }[] = [
 
 export function DatosQueFaltan() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const { datos, error: errorCarga, recargar } = useCargar(async () => {
     const { data, error } = await supabase.rpc("datos_faltantes", { p_limite: 40 });
     if (error) throw error;
@@ -30,7 +30,7 @@ export function DatosQueFaltan() {
   });
 
   async function ocultarTodos(items: ItemSimple[], total: number) {
-    if (!window.confirm(`¿Ocultar de la web ${items.length < total ? `estos ${items.length}` : `los ${total}`} artículos agotados hace más de 45 días? Se pueden volver a mostrar cuando quieras.`)) return;
+    if (!await confirmar(`¿Ocultar de la web ${items.length < total ? `estos ${items.length}` : `los ${total}`} artículos agotados hace más de 45 días? Se pueden volver a mostrar cuando quieras.`)) return;
     const { data, error } = await supabase.rpc("cambiar_productos", { p_ids: items.map((i) => i.id), p_cambios: { estado: "borrador" } });
     if (error) return avisar(mensajeError(error), "error");
     avisar(`${data} artículos ocultos ✔`);

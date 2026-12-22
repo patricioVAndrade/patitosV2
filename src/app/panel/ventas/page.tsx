@@ -43,7 +43,7 @@ function atajos(hoy: string) {
 /** Ventas guardadas desde «Cobrar»: un día o un período, con descarga en Excel. */
 export default function PaginaVentas() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const hoy = hoyArgentina();
   // las fechas elegidas se recuerdan en el día (al otro día vuelve a «hoy»)
   const [desde, setDesde] = useRecordado(`ventas.desde.${hoy}`, hoy);
@@ -56,7 +56,7 @@ export default function PaginaVentas() {
   }, [desde, hasta]);
 
   async function anular(id: number, total: number) {
-    if (!confirm(`¿Anular esta venta de ${moneda(total)}?\n\nQueda en la lista tachada y no suma en el total.`)) return;
+    if (!await confirmar(`¿Anular esta venta de ${moneda(total)}?\n\nQueda en la lista tachada y no suma en el total.`)) return;
     const { error } = await supabase.rpc("anular_venta", { p_id: id });
     if (error) return avisar(mensajeError(error), "error");
     avisar("Venta anulada");

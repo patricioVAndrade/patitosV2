@@ -38,7 +38,7 @@ async function fichas(ids: string[]): Promise<Ficha[]> {
 /** Etiquetas con código de barras: se arma la lista, se elige el tamaño y se baja el PDF para imprimir. */
 export default function PaginaEtiquetas() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [items, setItems] = useState<Pedido[]>([]);
   const [datos, setDatos] = useState<Record<string, Ficha>>({});
   const [formato, setFormato] = useState<ClaveFormato>("mediano");
@@ -111,7 +111,7 @@ export default function PaginaEtiquetas() {
 
   async function agregarSinCodigo() {
     if (!sinCodigo) return;
-    if (sinCodigo > 300 && !confirm(`Son ${sinCodigo} artículos. ¿Agregarlos todos (1 etiqueta de cada uno)?`)) return;
+    if (sinCodigo > 300 && !await confirmar(`Son ${sinCodigo} artículos. ¿Agregarlos todos (1 etiqueta de cada uno)?`)) return;
     setTrabajando("Buscando los que no tienen código…");
     try {
       const ids: string[] = [];
@@ -189,7 +189,7 @@ export default function PaginaEtiquetas() {
       <section className="tarjeta p-3" data-testid="lista-etiquetas">
         <div className="mb-1 flex items-center justify-between gap-2">
           <h2 className="font-semibold">Para imprimir</h2>
-          {items.length > 0 && <button type="button" className="text-sm text-suave underline" onClick={() => { if (confirm("¿Vaciar la lista?")) setItems([]); }}>Vaciar</button>}
+          {items.length > 0 && <button type="button" className="text-sm text-suave underline" onClick={async () => { if (await confirmar("¿Vaciar la lista?")) setItems([]); }}>Vaciar</button>}
         </div>
         {!listo ? <p className="py-4 text-center text-suave">Cargando…</p> : items.length === 0 ? (
           <p className="py-4 text-center text-suave">Escaneá, buscá por nombre o agregá los que no tienen código.</p>

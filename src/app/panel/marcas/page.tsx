@@ -28,7 +28,7 @@ function gruposParecidos(marcas: MarcaConCantidad[]): MarcaConCantidad[][] {
  */
 export default function PaginaMarcas() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [nueva, setNueva] = useState("");
   const [buscar, setBuscar] = useRecordado("marcas.buscar", "");
   const [elegidas, setElegidas] = useState<Set<number>>(new Set());
@@ -50,7 +50,7 @@ export default function PaginaMarcas() {
   async function crear() {
     const t = nueva.trim().toUpperCase();
     if (t.length < 2 || exacta) return;
-    if (parecidasANueva.length && !confirm(`Ya hay marcas parecidas: ${parecidasANueva.map((m) => m.nombre).join(", ")}.\n¿Seguro que «${t}» es otra marca?`)) return;
+    if (parecidasANueva.length && !await confirmar(`Ya hay marcas parecidas: ${parecidasANueva.map((m) => m.nombre).join(", ")}.\n¿Seguro que «${t}» es otra marca?`)) return;
     const { error } = await supabase.from("marcas").insert({ nombre: t, slug: "" });
     if (error) return avisar(mensajeError(error), "error");
     avisar(`Marca «${t}» cargada ✔ Ya se puede elegir en los artículos.`);
@@ -62,7 +62,7 @@ export default function PaginaMarcas() {
     const q = marcas.find((m) => m.id === queda)!;
     const s = marcas.filter((m) => sobran.includes(m.id));
     const arts = s.reduce((n, m) => n + m.cantidad, 0);
-    if (!confirm(`¿Unir ${s.map((m) => `«${m.nombre}»`).join(", ")} en «${q.nombre}»?\n\n${arts} ${arts === 1 ? "artículo pasa" : "artículos pasan"} a «${q.nombre}» y ${s.length === 1 ? "esa marca se borra" : "esas marcas se borran"}. No se puede deshacer.`)) return;
+    if (!await confirmar(`¿Unir ${s.map((m) => `«${m.nombre}»`).join(", ")} en «${q.nombre}»?\n\n${arts} ${arts === 1 ? "artículo pasa" : "artículos pasan"} a «${q.nombre}» y ${s.length === 1 ? "esa marca se borra" : "esas marcas se borran"}. No se puede deshacer.`)) return;
     setOcupado(true);
     const { data, error } = await supabase.rpc("unir_marcas", { p_destino: queda, p_origenes: sobran });
     setOcupado(false);

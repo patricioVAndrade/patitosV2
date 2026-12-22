@@ -87,8 +87,8 @@ test.describe("Factura de Coronel con la web del proveedor", () => {
     await marcas.getByLabel(`Marca MARCA PRUEBA ${n}`).selectOption("crear");
     await expect(perfume).toContainText(`MARCA PRUEBA ${n} (nueva)`);
 
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: 2 nuevos/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     const listo = page.getByTestId("factura-lista");
     await expect(listo).toContainText("De Coronel: se encontraron 2, se guardaron 3 códigos de barras y 3 fotos", { timeout: 30_000 });
     await expect(listo).toContainText(`Se puso la marca a 2 artículos (marcas nuevas: MARCA PRUEBA ${n})`);

@@ -13,11 +13,11 @@ const ROLES: { v: Rol; t: string; d: string }[] = [
 
 export function GestionUsuarios({ iniciales, miId }: { iniciales: Perfil[]; miId: string }) {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [usuarios, setUsuarios] = useState(iniciales);
 
   async function cambiar(u: Perfil, cambio: { rol?: Rol; estado?: EstadoPerfil }) {
-    if (u.id === miId && (cambio.rol && cambio.rol !== "admin" || cambio.estado && cambio.estado !== "activo") && !confirm("Te estás quitando el acceso de administrador a vos mismo. ¿Seguro?")) return;
+    if (u.id === miId && (cambio.rol && cambio.rol !== "admin" || cambio.estado && cambio.estado !== "activo") && !await confirmar("Te estás quitando el acceso de administrador a vos mismo. ¿Seguro?")) return;
     const { data, error } = await supabase.from("perfiles").update(cambio).eq("id", u.id).select().single();
     if (error) return avisar(mensajeError(error), "error");
     setUsuarios((us) => us.map((x) => (x.id === u.id ? data : x)));

@@ -150,6 +150,7 @@ export function Escanear({ abrirAlInicio }: { abrirAlInicio: boolean }) {
 
 export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: string; continuo?: boolean; alAsignar: (id: string) => void }) {
   const supabase = supabaseNavegador();
+  const { confirmar } = usePanel();
   const [texto, setTexto] = useState("");
   const [opciones, setOpciones] = useState<{ id: string; sku: string; nombre: string; precio: number | null; imagenes: { ruta_thumb: string }[] }[]>([]);
 
@@ -188,7 +189,7 @@ export function NoEncontrado({ codigo, continuo = false, alAsignar }: { codigo: 
               {/* en otra pestaña, para no perder el código que se está por asignar */}
               <a href={`/panel/articulos/${o.id}`} target="_blank" rel="noopener" className="btn-claro shrink-0 px-2.5 py-1.5 text-xs" aria-label={`Ver ${o.nombre} en otra pestaña`}>Ver ↗</a>
               <button type="button" className="btn-primario shrink-0 px-2.5 py-1.5 text-xs" aria-label={`Asignar a ${o.nombre}`}
-                onClick={() => { if (confirm(`¿Asignar el código ${codigo} a «${o.nombre}» (${o.sku})?`)) alAsignar(o.id); }}>
+                onClick={async () => { if (await confirmar(`¿Asignar el código ${codigo} a «${o.nombre}» (${o.sku})?`)) alAsignar(o.id); }}>
                 Asignar
               </button>
             </li>

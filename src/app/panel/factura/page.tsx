@@ -100,7 +100,7 @@ const cambioCosto = (f: FilaExiste, costo: number) => f.item.producto.costo === 
 
 export default function PaginaFactura() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [leyendo, setLeyendo] = useState(false);
   const [avisoLectura, setAvisoLectura] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -308,7 +308,7 @@ export default function PaginaFactura() {
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
       conBarras.length && `guardar el código de barras de ${conBarras.length} que ya estaban (a los que no lo tengan)`,
     ].filter(Boolean);
-    if (!window.confirm(`Se va a ${partes.join(", ")}.\n\n¿Seguimos?`)) return;
+    if (!await confirmar(`Se va a ${partes.join(", ")}.`)) return;
     setGuardando(true);
     const creadas = new Map<string, number>();
     if (aCrear.length) {

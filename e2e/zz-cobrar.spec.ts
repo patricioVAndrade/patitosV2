@@ -111,8 +111,8 @@ test.describe("Consultar precio y cobrar", () => {
     await expect(venta).toContainText(/auto de prueba e2e/i);
     expect(pesos(await venta.locator("summary > span").last().textContent())).toBe(conRecargo);
     await venta.locator("summary").click();
-    page.once("dialog", (d) => d.accept());
     await venta.getByRole("button", { name: "Anular esta venta" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("lista-ventas").locator("> li").first()).toContainText("ANULADA");
   });
 
@@ -160,8 +160,8 @@ test.describe("Consultar precio y cobrar", () => {
     await page.goto(`${PANEL}/panel/ventas`);
     const venta = page.getByTestId("lista-ventas").locator("> li").first();
     await venta.locator("summary").click();
-    page.once("dialog", (d) => d.accept());
     await venta.getByRole("button", { name: "Anular esta venta" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("lista-ventas").locator("> li").first()).toContainText("ANULADA");
     await ctx.close();
   });

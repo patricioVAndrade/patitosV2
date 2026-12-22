@@ -55,7 +55,7 @@ type Detalle = ArticuloCoronel | "no" | "error";
 
 export function PaginaProveedor({ fuente }: { fuente: Fuente }) {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [datos, setDatos] = useState<Datos | null>(null);
   const [cargando, setCargando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +135,7 @@ const pct = (antes: number | null, despues: number) => (antes ? Math.round(((des
 const cambioGrande = (antes: number | null, despues: number) => antes !== null && antes > 0 && Math.abs(despues - antes) / antes > MUCHO;
 
 function Precios({ datos, rehacer, avisar, fuente }: Props) {
+  const { confirmar } = usePanel();
   const supabase = supabaseNavegador();
   const { cambios, iguales, noEncontrados, encontrados } = datos.cruce;
   // los que cambiaron mucho vienen destildados: hay que mirarlos uno por uno
@@ -160,7 +161,7 @@ function Precios({ datos, rehacer, avisar, fuente }: Props) {
       elegidos.length && `actualizar el costo de ${elegidos.length}${conPrecio ? ` y el precio de venta de ${conPrecio}` : ""}`,
       conBarras.length && `sumar ${totalBarras} códigos de barras a ${conBarras.length} artículos`,
     ].filter(Boolean);
-    if (!window.confirm(`Se va a ${partes.join(" y ")}.\n\n¿Seguimos?`)) return;
+    if (!await confirmar(`Se va a ${partes.join(" y ")}.`)) return;
     setGuardando(true);
     const items = elegidos.map((c) => ({ producto_id: c.p.id, costo: c.costo, precio: tambienPrecio ? datos.sugeridos.get(c.p.id) ?? null : null }));
     const mensajes: string[] = [];
@@ -282,6 +283,7 @@ function Precios({ datos, rehacer, avisar, fuente }: Props) {
 }
 
 function Vincular({ datos, rehacer, avisar, fuente }: Props) {
+  const { confirmar } = usePanel();
   const supabase = supabaseNavegador();
   const { seguros, probables: deNombre, sinCoincidencia, sinParecido } = datos.cruce;
   /** artículo → lo que dio buscarlo por foto en Coronel */
@@ -427,7 +429,7 @@ function Vincular({ datos, rehacer, avisar, fuente }: Props) {
   ];
 
   async function vincular() {
-    if (!window.confirm(`Se van a asignar ${aVincular.length} artículos a ${fuente.nombre} (con su código, los códigos de barras de cada modelo y la marca si ya la tenés)${traerFotosWeb ? ", y traer las fotos a los que no tienen" : ""}.\n\n¿Seguimos?`)) return;
+    if (!await confirmar(`Se van a asignar ${aVincular.length} artículos a ${fuente.nombre} (con su código, los códigos de barras de cada modelo y la marca si ya la tenés)${traerFotosWeb ? ", y traer las fotos a los que no tienen" : ""}.`)) return;
     setProgreso(`Trayendo los datos de ${fuente.nombre}…`);
     try {
       // la ficha de cada uno (modelos, fotos, marca); si Coronel no la muestra, alcanza con la lista

@@ -32,7 +32,7 @@ async function todosLosProductos() {
 
 export default function PaginaPrecios() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [por, setPor] = useState<Por>("marca");
   const [elegido, setElegido] = useState("");
   const [porcentaje, setPorcentaje] = useState("");
@@ -92,7 +92,7 @@ export default function PaginaPrecios() {
   async function aplicar() {
     if (!previa) return;
     const texto = `${rebaja ? "Rebajar" : "Aumentar"} ${numero}% ${conCosto ? "el precio y el costo de" : "el precio de"} ${previa.cantidad} artículos de ${nombreElegido}?\n\nSe puede deshacer después.`;
-    if (!window.confirm(texto)) return;
+    if (!await confirmar(texto)) return;
     setTrabajando(true);
     const { data, error } = await supabase.rpc("ajustar_precios", { p_criterio: criterio, p_porcentaje: pct, p_redondeo: redondeo, p_tambien_costo: conCosto, p_aplicar: true });
     setTrabajando(false);
@@ -104,7 +104,7 @@ export default function PaginaPrecios() {
   }
 
   async function deshacer(id: number, descripcion: string) {
-    if (!window.confirm(`¿Deshacer "${descripcion}"? Cada artículo vuelve al precio que tenía antes.`)) return;
+    if (!await confirmar(`¿Deshacer "${descripcion}"? Cada artículo vuelve al precio que tenía antes.`)) return;
     const { data, error } = await supabase.rpc("revertir_ajuste", { p_ajuste: id });
     if (error) return avisar(mensajeError(error), "error");
     avisar(

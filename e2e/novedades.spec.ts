@@ -72,11 +72,11 @@ test.describe("Panel: novedades", () => {
     await page.getByRole("button", { name: "10%" }).click();
     await page.getByRole("button", { name: "Ver cómo quedan los precios" }).click();
     await expect(page.getByTestId("vista-previa")).toContainText("+10%");
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Aumentar \d+ artículos$/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("ajustes").locator("li").first()).toContainText("+10%");
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Deshacer" }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("ajustes").locator("li").first()).toContainText("deshecho");
   });
 

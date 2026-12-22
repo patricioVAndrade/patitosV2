@@ -11,7 +11,7 @@ import type { FichaCorta, ParRepetido } from "@/lib/supabase/database.types";
 
 export default function PaginaRepetidos() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const [resueltos, setResueltos] = useState<Set<string>>(new Set());
   const [analisis, setAnalisis] = useState<{ hechas: number; total: number } | null>(null);
 
@@ -47,7 +47,7 @@ export default function PaginaRepetidos() {
 
   async function unir(par: ParRepetido, queda: FichaCorta, sale: FichaCorta) {
     const texto = `¿Dejar ${queda.sku} y unirle ${sale.sku}?\n\nLos códigos y las fotos de ${sale.sku} pasan a ${queda.sku}, se completan los datos que le falten y ${sale.sku} se archiva. Su link viejo va a llevar a ${queda.sku}.`;
-    if (!window.confirm(texto)) return;
+    if (!await confirmar(texto)) return;
     const { data, error } = await supabase.rpc("unir_productos", { p_queda: queda.id, p_sale: sale.id });
     if (error) return avisar(mensajeError(error), "error");
     avisar(`Unidos: queda ${data.sku} ✔`);

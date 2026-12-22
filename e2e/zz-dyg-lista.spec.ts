@@ -89,8 +89,8 @@ test.describe("DyG: precios y vincular", () => {
     await expect(fila).toContainText("+10%");
     await page.getByTestId("coronel-precios").getByRole("button", { name: "Destildar todos" }).click();
     await fila.getByRole("checkbox").check();
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Actualizar 1 costo/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByText(/Se actualizó el costo de 1/)).toBeVisible();
 
     // vincular: el de nombre idéntico es seguro; el de código viejo igual a uno de DyG, no
@@ -101,8 +101,8 @@ test.describe("DyG: precios y vincular", () => {
     await expect(vincular).not.toContainText("Buscar por foto");
     await vincular.getByRole("button", { name: "Destildar todos" }).click();
     await vincular.getByTestId("coronel-seguros").locator("li").filter({ hasText: NOMBRE_IGUAL }).getByRole("checkbox").check();
-    page.once("dialog", (d) => d.accept());
     await vincular.getByRole("button", { name: /^Vincular 1 con DyG/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByText(/Se vincularon 1 con DyG/)).toBeVisible({ timeout: 30_000 });
   });
 });

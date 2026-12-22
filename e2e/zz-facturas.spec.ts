@@ -61,8 +61,8 @@ test.describe("Panel: cargar desde factura", () => {
     await robot.getByRole("button", { name: "Cambiar" }).click();
     await robot.getByLabel("Precio").fill("25900");
 
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: 2 nuevos/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     const lista = page.getByTestId("factura-lista");
     await expect(lista).toContainText("2 artículos nuevos");
 
@@ -162,8 +162,8 @@ test.describe("Panel: cargar desde factura", () => {
     await expect(page.getByTestId("factura-existentes")).toContainText("ALFOMBRA PIANO MUSICAL");
     await expect(page.getByTestId("factura-nuevos").locator("> li")).toHaveCount(2);
 
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: 2 nuevos/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("factura-lista")).toContainText("Se guardó 1 código de barras");
 
     // ahora Consultar precio reconoce la alfombra por su código de barras
@@ -200,8 +200,8 @@ test.describe("Panel: cargar desde factura", () => {
     await expect(page.getByTestId("factura-existentes")).toContainText(`cód. barras ${barras}`);
     await expect(page.getByTestId("factura-existentes")).not.toContainText("C.BARRA");
 
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: .*1 código de barras/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("factura-lista")).toContainText("Se guardó 1 código de barras");
     // el modelo de la columna «Adicional» queda anotado en el artículo
     await expect(page.getByTestId("factura-lista")).toContainText("Se anotaron los modelos");

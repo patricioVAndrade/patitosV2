@@ -92,8 +92,8 @@ test.describe("Coronel: precios y vincular", () => {
     await page.getByTestId("factura-proveedor").getByRole("button", { name: "Seguir" }).click();
     await expect(page.getByTestId("coronel-resumen")).toContainText("se encontraron 1 de 1");
     await page.getByLabel("Traer las fotos de Coronel a los que no tienen foto").uncheck();
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Cargar: 1 nuevos/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByTestId("factura-lista")).toBeVisible({ timeout: 30_000 });
     // …y dos sin proveedor: uno con el mismo nombre que en Coronel y otro parecido, con la misma foto
     await nuevoArticulo(page, NOMBRE_IGUAL);
@@ -116,8 +116,8 @@ test.describe("Coronel: precios y vincular", () => {
     // sólo éste
     await precios.getByRole("button", { name: "Destildar todos" }).click();
     await fila.getByRole("checkbox").check();
-    page.once("dialog", (d) => d.accept());
     await precios.getByRole("button", { name: /^Actualizar 1 costo y precios/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByText(/Se actualizó el costo de 1 y el precio de 1; se sumaron 2 códigos de barras/)).toBeVisible();
     await expect(page.getByTestId("coronel-cambios").locator("li").filter({ hasText: `PERFUME DE PRUEBA ${n}` })).toHaveCount(0);
 
@@ -139,8 +139,8 @@ test.describe("Coronel: precios y vincular", () => {
     // sólo estos dos (los de muestra que pudieran aparecer, no)
     await vincular.getByRole("button", { name: "Destildar todos" }).click();
     await vincular.getByTestId("coronel-seguros").locator("li").filter({ hasText: NOMBRE_IGUAL }).getByRole("checkbox").check();
-    page.once("dialog", (d) => d.accept());
     await vincular.getByRole("button", { name: /^Vincular \d+ con Coronel/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
     await expect(page.getByText(/Se vincularon \d+ con Coronel/)).toBeVisible({ timeout: 30_000 });
 
     // quedó con Coronel de proveedor y su código

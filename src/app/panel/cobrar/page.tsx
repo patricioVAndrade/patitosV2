@@ -35,7 +35,7 @@ function useAncho() {
  */
 export default function PaginaCobrar() {
   const supabase = supabaseNavegador();
-  const { avisar } = usePanel();
+  const { avisar, confirmar } = usePanel();
   const items = useCuenta();
   const ancho = useAncho();
   const [codigo, setCodigo] = useState("");
@@ -108,6 +108,7 @@ export default function PaginaCobrar() {
       anterior = ahora;
       if (enRafaga) return;
       if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (document.querySelector('[role="alertdialog"]')) return; // hay una pregunta abierta: Enter es para esa ventana
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       const { formas, items, cobrado, puedeGuardar } = estado.current;
@@ -182,7 +183,7 @@ export default function PaginaCobrar() {
               <div className="flex items-center gap-3 text-sm">
                 {!varios && <button type="button" className="text-coral underline-offset-2 hover:underline" onClick={() => setVarios({ monto: "", texto: "" })}>+ Varios (sin código)</button>}
                 {items.length > 0 && (
-                  <button type="button" className="text-suave underline underline-offset-2" onClick={() => { if (confirm("¿Vaciar la cuenta?")) { cuenta.vaciar(); setForma(null); setUltimo(null); } }}>
+                  <button type="button" className="text-suave underline underline-offset-2" onClick={async () => { if (await confirmar("¿Vaciar la cuenta?")) { cuenta.vaciar(); setForma(null); setUltimo(null); } }}>
                     Vaciar
                   </button>
                 )}
