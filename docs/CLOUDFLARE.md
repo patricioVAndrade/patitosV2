@@ -31,6 +31,15 @@ Un solo Worker atiende los tres dominios. `next.config.ts` decide qué se ve en 
 
 Desde tu PC también se puede: `npx wrangler login` y después `npm run cf:deploy`, con las variables `NEXT_PUBLIC_*` en `.env.local`.
 
+## Pagos de Mercado Pago (opcional)
+
+Para que `/panel/mercado-pago` muestre lo que entra, hace falta el *Access Token* de la cuenta que recibe la plata:
+
+1. Con **esa** cuenta, en [Tus integraciones](https://www.mercadopago.com.ar/developers/panel/app): crear una aplicación y, en *Credenciales de producción*, activarlas y copiar el **Access Token** (empieza con `APP_USR-`).
+2. En Cloudflare: *Workers y Pages → el Worker del sitio → Configuración → Variables y secretos → Agregar*, tipo **Secreto**, nombre `MERCADOPAGO_ACCESS_TOKEN`, y pegarlo ahí. Queda guardado aunque se vuelva a publicar.
+
+El sistema solo consulta, pero esa clave permite más que consultar: no va en el código, en GitHub ni por chat. Si se filtra, se renueva desde *Tus integraciones* y se vuelve a cargar.
+
 ## Capa extra: Cloudflare Access sobre el panel (gratis hasta 50 personas)
 
 Con esto, quien no esté en tu lista **ni siquiera ve la pantalla de ingreso** de `admin.patitosbebe.com.ar`: Cloudflare lo frena antes de llegar a la app.

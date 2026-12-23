@@ -8,6 +8,7 @@ import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { AvisoFotosCoronel } from "@/componentes/panel/AvisoFotosCoronel";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { moneda } from "@/lib/formato";
 import { puede } from "@/lib/permisos";
 
 /** Para el administrador: si hubo errores en las últimas 24 horas, un aviso que lleva al registro. */
@@ -47,6 +48,21 @@ function EnLaWeb() {
       <span className={`size-2.5 shrink-0 rounded-full ${n > 0 ? "bg-green-500" : "bg-borde"}`} />
       <span className="text-sm"><strong className="tabular-nums">{n}</strong> {n === 1 ? "persona en la web ahora" : "personas en la web ahora"}</span>
       <span className="ml-auto text-sm text-suave">Ver qué miran ›</span>
+    </Link>
+  );
+}
+
+/** Fiados que pasaron los días sin pagarse. */
+function FiadosParaReclamar() {
+  const { datos } = useCargar(async () => (await supabaseNavegador().rpc("fiados_avisos")).data);
+  if (!datos?.cantidad) return null;
+  return (
+    <Link href="/panel/fiados?ver=avisos" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral" data-testid="aviso-fiados">
+      <span className="text-2xl" aria-hidden>📒</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{datos.cantidad === 1 ? "1 fiado para reclamar" : `${datos.cantidad} fiados para reclamar`}: {moneda(datos.total)}</span>
+        <span className="block text-sm text-suave">Deben hace {datos.dias} días o más</span>
+      </span>
     </Link>
   );
 }
@@ -93,6 +109,7 @@ function Inicio() {
         ))}
       </section>
       <ErroresRecientes />
+      <FiadosParaReclamar />
       <EnLaWeb />
       <AvisoFotosCoronel />
       {!!aRevisar && (

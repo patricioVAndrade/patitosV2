@@ -6,12 +6,18 @@ import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { Escaner } from "@/componentes/panel/Escaner";
 import { NoEncontrado } from "@/componentes/panel/Escanear";
+import { ElegirPersona } from "@/componentes/panel/PersonasFiado";
 import { BuscarPorNombre, type Encontrado } from "@/componentes/panel/FichaPrecio";
 import { mensajeError } from "@/lib/errores";
 import { esCodigoDeBarras, moneda, urlFoto } from "@/lib/formato";
 import { conRecargo, cuenta, pitido, subtotal, useCuenta, useLectorTeclado, valorCuota, type FormaPago, type ItemCuenta } from "@/lib/mostrador";
 import { IconoCerrar, IconoEscanear } from "@/componentes/ui/Iconos";
-import type { ConsultaMostrador } from "@/lib/supabase/database.types";
+import { codigoGift, fechaVence, giftLinda } from "@/lib/giftcards/codigo";
+import type { ConsultaMostrador, GiftValida } from "@/lib/supabase/database.types";
+
+/** La forma de pago (su id) o «fiado»; con una gift card, es cómo se paga lo que falta. */
+type Pago = number | "fiado";
+type Persona = { id: number; nombre: string };
 
 /** ¿Pantalla ancha (tablet o PC)? Ahí la forma de pago queda siempre a la vista, al costado. */
 function useAncho() {
@@ -31,6 +37,8 @@ function useAncho() {
  * con la cámara, tipeando el código o buscando por nombre.
  * Celular: la cuenta y abajo el total con «Cobrar», que abre las formas de pago.
  * Tablet/PC: la cuenta a la izquierda y el total con las formas de pago a la derecha.
+ * Gift card: se escanea (o se escribe el código) y descuenta; lo que falta se paga con otra forma o queda fiado,
+ * y si sobra se devuelve. Fiado: se elige a quién se le anota.
  * Teclado (PC): 1…9 elige la forma de pago, Enter guarda, + y − cambian el último artículo.
  */
 export default function PaginaCobrar() {
@@ -42,7 +50,10 @@ export default function PaginaCobrar() {
   const [ultimo, setUltimo] = useState<ConsultaMostrador | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [camara, setCamara] = useState(false);
-  const [forma, setForma] = useState<number | null>(null);
+  const [forma, setForma] = useState<Pago | null>(null);
+  const [persona, setPersona] = useState<Persona | null>(null);
+  const [gift, setGift] = useState<GiftValida | null>(null);
+  const [devolver, setDevolver] = useState(true);
   const [hoja, setHoja] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [varios, setVarios] = useState<{ monto: string; texto: string } | null>(null);
@@ -58,6 +69,7 @@ export default function PaginaCobrar() {
     if (!c || buscando) return;
     setBuscando(true);
     setCodigo("");
+    if (codigoGift(c)) { await ponerGift(c); setBuscando(false); return; }
     const { data, error } = await supabase.rpc("consulta_mostrador", { p_codigo: c });
     setBuscando(false);
     if (error) { pitido(false); return avisar(mensajeError(error), "error"); }
@@ -68,6 +80,18 @@ export default function PaginaCobrar() {
   }
   useLectorTeclado(leer);
 
+  /** Se fija que la gift card valga y la pone en el pago. Recién se gasta al guardar la venta. */
+  async function ponerGift(c: string): Promise<boolean> {
+    const { data, error } = await supabase.rpc("consultar_gift_card", { p_codigo: c });
+    pitido(!error);
+    if (error) { avisar(mensajeError(error), "error"); return false; }
+    setGift(data);
+    setDevolver(true);
+    if (!ancho && items.length) setHoja(true); // en el celular, el pago está en la hoja de abajo
+    avisar(`Gift card de ${moneda(data.monto)} ✔`);
+    return true;
+  }
+
   function sumar(p: Encontrado) {
     cuenta.sumar({ clave: p.id, producto_id: p.id, sku: p.sku, nombre: p.nombre, precio: p.precio, foto: p.ruta_thumb });
   }
@@ -76,22 +100,33 @@ export default function PaginaCobrar() {
   const sinPrecio = items.filter((i) => i.precio === null).length;
   const unidades = items.reduce((s, i) => s + i.cantidad, 0);
   const elegida = formas?.find((f) => f.id === forma) ?? null;
-  const puedeGuardar = !!elegida && items.length > 0 && sinPrecio === 0 && !guardando;
+  const cubre = gift ? Math.min(gift.monto, total) : 0;       // lo que paga la gift card
+  const falta = Math.round((total - cubre) * 100) / 100;      // lo que se paga con otra cosa
+  const pagoListo = (!!gift && falta <= 0) || (forma === "fiado" ? !!persona && falta > 0 : !!elegida);
+  const puedeGuardar = pagoListo && items.length > 0 && sinPrecio === 0 && !guardando;
+
+  function limpiarPago() { setForma(null); setPersona(null); setGift(null); }
 
   async function cobrado() {
-    if (!elegida || !puedeGuardar) return;
+    if (!puedeGuardar) return;
     setGuardando(true);
-    const { data, error } = await supabase.rpc("registrar_venta", {
-      p_forma_pago: elegida.id,
-      p_items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad })),
+    const soloGift = !!gift && falta <= 0;
+    const { data, error } = await supabase.rpc("cobrar", {
+      p: {
+        forma_pago: soloGift ? null : elegida?.id ?? null,
+        persona: !soloGift && forma === "fiado" ? persona!.id : null,
+        gift_card: gift?.codigo ?? null, devolver,
+        items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad })),
+      },
     });
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
+    const como = [gift && "Gift card", !soloGift && (forma === "fiado" ? `Fiado a ${persona!.nombre}` : elegida!.nombre)].filter(Boolean).join(" + ");
     cuenta.vaciar();
-    setForma(null);
+    limpiarPago();
     setHoja(false);
     setUltimo(null);
-    avisar(`Venta guardada ✔ ${moneda(data.total)} · ${elegida.nombre}`);
+    avisar(`Venta guardada ✔ ${moneda(data.total)} · ${como}${data.vuelto > 0 ? ` · devolver ${moneda(data.vuelto)}` : ""}`);
   }
 
   // Atajos de teclado (PC). Un número solo elige la forma de pago; si siguen llegando teclas
@@ -131,16 +166,20 @@ export default function PaginaCobrar() {
   }, []);
 
   const pago = (
-    <PanelPago formas={formas ?? []} total={total} forma={forma} elegir={setForma} atajos={ancho}
-      sinPrecio={sinPrecio} guardando={guardando} puedeGuardar={puedeGuardar} guardar={cobrado} vacia={!items.length} />
+    <PanelPago formas={formas ?? []} total={total} falta={falta} forma={forma} elegir={setForma} atajos={ancho}
+      sinPrecio={sinPrecio} guardando={guardando} puedeGuardar={puedeGuardar} guardar={cobrado} vacia={!items.length}
+      persona={persona} elegirPersona={setPersona} gift={gift} ponerGift={ponerGift} quitarGift={() => setGift(null)} devolver={devolver} cambiarDevolver={setDevolver} />
   );
 
   return (
     <div className="mx-auto max-w-6xl pb-28 md:pb-0">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Cobrar</h1>
-        <span data-testid="modo" className={`rounded-full px-3 py-1 text-sm font-semibold ${items.length ? "bg-coral text-white" : "bg-crema text-suave"}`}>
-          {items.length ? `${unidades} ${unidades === 1 ? "artículo" : "artículos"}` : "Cuenta vacía"}
+        <span className="flex items-center gap-1.5">
+          {gift && !ancho && <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">Gift card {moneda(gift.monto)}</span>}
+          <span data-testid="modo" className={`rounded-full px-3 py-1 text-sm font-semibold ${items.length ? "bg-coral text-white" : "bg-crema text-suave"}`}>
+            {items.length ? `${unidades} ${unidades === 1 ? "artículo" : "artículos"}` : "Cuenta vacía"}
+          </span>
         </span>
       </div>
 
@@ -183,7 +222,7 @@ export default function PaginaCobrar() {
               <div className="flex items-center gap-3 text-sm">
                 {!varios && <button type="button" className="text-coral underline-offset-2 hover:underline" onClick={() => setVarios({ monto: "", texto: "" })}>+ Varios (sin código)</button>}
                 {items.length > 0 && (
-                  <button type="button" className="text-suave underline underline-offset-2" onClick={async () => { if (await confirmar("¿Vaciar la cuenta?")) { cuenta.vaciar(); setForma(null); setUltimo(null); } }}>
+                  <button type="button" className="text-suave underline underline-offset-2" onClick={async () => { if (await confirmar("¿Vaciar la cuenta?")) { cuenta.vaciar(); limpiarPago(); setUltimo(null); } }}>
                     Vaciar
                   </button>
                 )}
@@ -222,6 +261,8 @@ export default function PaginaCobrar() {
           <div className="grid grid-cols-2 gap-2">
             <Link href="/panel/consultar" className="btn-claro">Consultar precio</Link>
             <Link href="/panel/ventas" className="btn-claro">Ventas</Link>
+            <Link href="/panel/fiados" className="btn-claro">Fiados</Link>
+            <Link href="/panel/mercado-pago" className="btn-claro">Mercado Pago</Link>
           </div>
         </div>
 
@@ -258,45 +299,97 @@ export default function PaginaCobrar() {
   );
 }
 
-/** Total y formas de pago con lo que sale cada una. */
-function PanelPago({ formas, total, forma, elegir, atajos, sinPrecio, guardando, puedeGuardar, guardar, vacia }: {
-  formas: FormaPago[]; total: number; forma: number | null; elegir: (id: number) => void; atajos: boolean;
+/** Total y formas de pago con lo que sale cada una; la gift card descuenta y lo que falta se paga con el resto. */
+function PanelPago({ formas, total, falta, forma, elegir, atajos, sinPrecio, guardando, puedeGuardar, guardar, vacia, persona, elegirPersona, gift, ponerGift, quitarGift, devolver, cambiarDevolver }: {
+  formas: FormaPago[]; total: number; falta: number; forma: Pago | null; elegir: (id: Pago) => void; atajos: boolean;
   sinPrecio: number; guardando: boolean; puedeGuardar: boolean; guardar: () => void; vacia: boolean;
+  persona: Persona | null; elegirPersona: (p: Persona | null) => void;
+  gift: GiftValida | null; ponerGift: (codigo: string) => Promise<boolean>; quitarGift: () => void; devolver: boolean; cambiarDevolver: (si: boolean) => void;
 }) {
   const elegida = formas.find((f) => f.id === forma);
+  const cubierta = !!gift && !vacia && falta <= 0;
+  const sobra = gift ? Math.round((gift.monto - (total - falta)) * 100) / 100 : 0;
+  const listo = cubierta ? "Guardar venta con gift card"
+    : forma === "fiado" ? (persona ? `Anotar fiado · ${moneda(falta)}` : "Elegí a quién se le anota")
+    : elegida ? `Cobrado · ${moneda(conRecargo(falta, elegida.recargo))}` : "Elegí la forma de pago";
   return (
     <div className={`space-y-3 ${atajos ? "tarjeta p-4" : ""} ${atajos && !vacia ? "border-2 border-coral" : ""}`} data-testid="panel-pago">
       <div>
         <p className="text-sm text-suave">Total de lista</p>
         <p className="text-4xl font-bold tabular-nums" data-testid={atajos ? "total" : undefined}>{moneda(total)}</p>
       </div>
-      <div className="space-y-1.5" role="radiogroup" aria-label="Forma de pago">
-        {formas.map((f, k) => {
-          const monto = conRecargo(total, f.recargo);
-          const activa = forma === f.id;
-          return (
-            <button key={f.id} type="button" role="radio" aria-checked={activa} onClick={() => elegir(f.id)} disabled={vacia}
-              className={`flex w-full items-center gap-2.5 rounded-xl border-2 px-3 py-2 text-left disabled:opacity-50 ${activa ? "border-coral bg-coral/10" : "border-borde bg-white"}`}>
-              {atajos && k < 9 && <kbd className={`grid size-6 shrink-0 place-items-center rounded-md border text-xs font-semibold ${activa ? "border-coral bg-coral text-white" : "border-borde bg-crema text-suave"}`}>{k + 1}</kbd>}
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium leading-tight">{f.nombre}</span>
-                {(f.recargo > 0 || f.cuotas > 1) && (
-                  <span className="block text-xs text-suave">{f.recargo ? `+${f.recargo}%` : ""}{f.cuotas > 1 ? `${f.recargo ? " · " : ""}${f.cuotas} cuotas de ${moneda(valorCuota(monto, f.cuotas))}` : ""}</span>
-                )}
-              </span>
-              <span className="shrink-0 text-lg font-bold tabular-nums">{moneda(monto)}</span>
-            </button>
-          );
-        })}
-      </div>
+      {gift && (
+        <div className="space-y-1.5 rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="gift-puesta">
+          <div className="flex items-start justify-between gap-2">
+            <p><strong className="text-base">Gift card {moneda(gift.monto)}</strong><span className="block text-xs text-suave">{giftLinda(gift.codigo)}{gift.para ? ` · para ${gift.para}` : ""} · hasta el {fechaVence(gift.vence)}</span></p>
+            <button type="button" className="shrink-0 underline underline-offset-2" onClick={quitarGift}>Quitar</button>
+          </div>
+          {!vacia && (falta > 0
+            ? <p className="flex justify-between text-base font-semibold"><span>Falta pagar</span><span className="tabular-nums" data-testid="falta">{moneda(falta)}</span></p>
+            : sobra > 0 && (
+              <>
+                <p className="flex justify-between text-base font-semibold"><span>{devolver ? "Devolver" : "Sobra"}</span><span className="tabular-nums" data-testid="sobra">{moneda(sobra)}</span></p>
+                <label className="flex items-center gap-2"><input type="checkbox" className="size-5 accent-coral" checked={devolver} onChange={(e) => cambiarDevolver(e.target.checked)} /> Se le devuelve lo que sobra</label>
+              </>
+            ))}
+        </div>
+      )}
+      {!cubierta && (
+        <div className="space-y-1.5" role="radiogroup" aria-label="Forma de pago">
+          {formas.map((f, k) => {
+            const monto = conRecargo(falta, f.recargo);
+            const activa = forma === f.id;
+            return (
+              <button key={f.id} type="button" role="radio" aria-checked={activa} onClick={() => elegir(f.id)} disabled={vacia}
+                className={`flex w-full items-center gap-2.5 rounded-xl border-2 px-3 py-2 text-left disabled:opacity-50 ${activa ? "border-coral bg-coral/10" : "border-borde bg-white"}`}>
+                {atajos && k < 9 && <kbd className={`grid size-6 shrink-0 place-items-center rounded-md border text-xs font-semibold ${activa ? "border-coral bg-coral text-white" : "border-borde bg-crema text-suave"}`}>{k + 1}</kbd>}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium leading-tight">{f.nombre}</span>
+                  {(f.recargo > 0 || f.cuotas > 1) && (
+                    <span className="block text-xs text-suave">{f.recargo ? `+${f.recargo}%` : ""}{f.cuotas > 1 ? `${f.recargo ? " · " : ""}${f.cuotas} cuotas de ${moneda(valorCuota(monto, f.cuotas))}` : ""}</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-lg font-bold tabular-nums">{moneda(monto)}</span>
+              </button>
+            );
+          })}
+          <button type="button" role="radio" aria-checked={forma === "fiado"} onClick={() => elegir("fiado")} disabled={vacia}
+            className={`flex w-full items-center gap-2.5 rounded-xl border-2 px-3 py-2 text-left disabled:opacity-50 ${forma === "fiado" ? "border-coral bg-coral/10" : "border-borde bg-white"}`}>
+            <span className="min-w-0 flex-1"><span className="block font-medium leading-tight">Fiado</span><span className="block text-xs text-suave">Queda anotado en su cuenta</span></span>
+            <span className="shrink-0 text-lg font-bold tabular-nums">{moneda(falta)}</span>
+          </button>
+          {forma === "fiado" && !vacia && <ElegirPersona elegida={persona} elegir={elegirPersona} />}
+        </div>
+      )}
+      {!gift && !vacia && <PonerGift poner={ponerGift} />}
       <button type="button" className="btn-primario w-full py-4 text-lg" disabled={!puedeGuardar} onClick={guardar}>
-        {guardando ? "Guardando…" : vacia ? "Escaneá algo para cobrar" : sinPrecio ? "Falta algún precio" : elegida ? `Cobrado · ${moneda(conRecargo(total, elegida.recargo))}` : "Elegí la forma de pago"}
+        {guardando ? "Guardando…" : vacia ? "Escaneá algo para cobrar" : sinPrecio ? "Falta algún precio" : listo}
       </button>
       <p className="text-center text-xs text-suave">
         {atajos ? "Teclado: 1, 2, 3… elige · Enter guarda · + / − cambia el último. " : ""}
         Redondeo y descuentos, a mano en la caja como siempre.
       </p>
     </div>
+  );
+}
+
+/** «Tiene gift card»: se escanea directo o se escribe el código acá. */
+function PonerGift({ poner }: { poner: (codigo: string) => Promise<boolean> }) {
+  const [abierto, setAbierto] = useState(false);
+  const [codigo, setCodigo] = useState("");
+  const [camara, setCamara] = useState(false);
+  if (!abierto) return <button type="button" className="btn-claro w-full" onClick={() => setAbierto(true)}>Tiene gift card</button>;
+  return (
+    <form className="space-y-2 rounded-xl border border-borde bg-white p-3" onSubmit={(e) => { e.preventDefault(); if (codigo.trim()) poner(codigo.trim()); }}>
+      <label className="block"><span className="etiqueta-campo">Escaneá la gift card o escribí el código</span>
+        <input data-lector="propio" className="campo uppercase placeholder:normal-case" autoFocus autoComplete="off" autoCapitalize="characters" placeholder="GC-XXXX-XXXX" value={codigo} onChange={(e) => setCodigo(e.target.value)} /></label>
+      <div className="flex gap-2">
+        <button type="button" className="btn-claro flex-1" onClick={() => setAbierto(false)}>Cancelar</button>
+        <button type="button" className="btn-claro px-3" aria-label="Escanear la gift card con la cámara" onClick={() => setCamara(true)}><IconoEscanear className="size-6" /></button>
+        <button className="btn-primario flex-1">Usar</button>
+      </div>
+      <Escaner abierto={camara} alLeer={(c) => { setCamara(false); poner(c); }} alCerrar={() => setCamara(false)} />
+    </form>
   );
 }
 

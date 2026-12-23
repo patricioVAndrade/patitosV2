@@ -177,6 +177,7 @@ export type Database = {
       formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
       codigos_no_encontrados: Tabla<{ codigo: string; veces: number; ultima_vez: string }, "codigo">;
       tarjetas: Tabla<{ producto_id: string; ruta: string; firma: string; creada: string }, "producto_id" | "ruta" | "firma">;
+      gift_cards: Tabla<GiftCard, "codigo" | "monto" | "vence">;
       marcas_fabricante: Tabla<{ proveedor_id: number; fabricante: string; marca_id: number | null; actualizado: string }, "proveedor_id" | "fabricante">;
     };
     Views: {
@@ -236,6 +237,19 @@ export type Database = {
       datos_faltantes: { Args: { p_limite?: number }; Returns: Partial<Record<GrupoFaltante, { total: number; items: ItemSimple[] }>> };
       consulta_mostrador: { Args: { p_codigo: string }; Returns: ConsultaMostrador | null };
       registrar_venta: { Args: { p_forma_pago: number; p_items: Json }; Returns: { id: number; total: number } };
+      cobrar: { Args: { p: Json }; Returns: { id: number; total: number; vuelto: number; gift_monto: number } };
+      fiados_lista: { Args: Record<string, never>; Returns: { dias: number; personas: PersonaFiado[] } };
+      fiados_avisos: { Args: Record<string, never>; Returns: { dias: number; cantidad: number; total: number } };
+      fiado_cuenta: { Args: { p_persona: number }; Returns: MovimientoFiado[] };
+      guardar_persona_fiado: { Args: { p: Json }; Returns: number };
+      archivar_persona_fiado: { Args: { p_persona: number; p_archivar: boolean }; Returns: null };
+      posponer_aviso_fiado: { Args: { p_persona: number; p_dias: number }; Returns: null };
+      anotar_fiado: { Args: { p_persona: number; p_monto: number; p_detalle?: string | null }; Returns: number };
+      pagar_fiado: { Args: { p_persona: number; p_monto: number; p_forma_pago: string; p_detalle?: string | null }; Returns: number };
+      anular_movimiento_fiado: { Args: { p_id: number }; Returns: null };
+      crear_gift_cards: { Args: { p: Json }; Returns: GiftCard[] };
+      consultar_gift_card: { Args: { p_codigo: string }; Returns: GiftValida };
+      anular_gift_card: { Args: { p_id: number }; Returns: null };
       anular_venta: { Args: { p_id: number }; Returns: null };
       ventas_del_dia: { Args: { p_dia?: string | null }; Returns: VentasDelDia };
       ventas_periodo: { Args: { p_desde: string; p_hasta: string }; Returns: VentasPeriodo };
@@ -330,8 +344,28 @@ export type VentaDelDia = {
   id: number; fecha: string; forma_pago: string; recargo: number; cuotas: number; subtotal: number; total: number;
   anulada: boolean; quien: string | null;
   items: { nombre: string; sku: string | null; precio: number; cantidad: number }[];
+  persona: string | null;      // a quién se le fió
+  gift_card: string | null; gift_monto: number; gift_vuelto: number;
 };
+export type PorForma = { forma_pago: string; cantidad: number; total: number };
+export type PersonaFiado = {
+  id: number; nombre: string; telefono: string | null; nota: string | null; archivada: boolean;
+  avisar_desde: string | null; saldo: number; desde: string | null; ultimo: string | null;
+};
+export type MovimientoFiado = {
+  id: number; fecha: string; tipo: "fiado" | "pago"; monto: number; detalle: string | null; forma_pago: string | null;
+  venta_id: number | null; anulado: boolean; quien: string | null;
+};
+export type GiftCard = {
+  id: number; codigo: string; para: string | null; de: string | null; monto: number; vence: string; diseno: string;
+  forma_pago: string | null; cobrado: number; creado: string; creado_por: string | null;
+  usada_en: string | null; usada_por: string | null; anulada_en: string | null; anulada_por: string | null;
+};
+export type GiftValida = { codigo: string; monto: number; vence: string; para: string | null; de: string | null };
 export type VentasPeriodo = {
+  /** Lo que entró de verdad: sin lo fiado, con los pagos de fiados y las gift cards vendidas, menos lo devuelto. */
+  caja: { total: number; ventas: number; vueltos: number };
+  pagos_fiados: PorForma[]; gift_vendidas: PorForma[];
   desde: string; hasta: string; cantidad: number; total: number; unidades: number;
   por_forma: { forma_pago: string; cantidad: number; total: number }[];
   por_dia: { dia: string; cantidad: number; total: number }[];
