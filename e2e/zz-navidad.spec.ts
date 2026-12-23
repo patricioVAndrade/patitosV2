@@ -20,7 +20,7 @@ async function temporada(page: Page, modo: "Por fechas" | "Siempre" | "Apagada",
   await page.getByRole("radio", { name: new RegExp(`^${modo}`) }).click();
   if (aviso !== undefined) await page.getByLabel(/^Texto/).fill(aviso);
   await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(page.getByText(/Guardado/)).toBeVisible();
+  await expect(page.getByText(/Guardado ✔/)).toBeVisible();
 }
 
 const deseo = `una bici celeste ${Date.now().toString().slice(-5)}`;

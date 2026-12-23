@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { AvisoGuardado } from "@/componentes/panel/AvisoGuardado";
 import { conBusqueda } from "@/lib/buscarPanel";
 import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { conRecargo, valorCuota, type FormaPago } from "@/lib/mostrador";
@@ -66,6 +67,7 @@ export function FichaPrecio({ p, formas, alCobrar, grande = false }: { p: Encont
           </p>
         </div>
       </div>
+      <div className="px-3 pb-3 empty:hidden"><AvisoGuardado producto={p.id} /></div>
       <div className="border-t border-borde bg-crema/60 px-3 py-3">
         {p.precio === null ? (
           <p className="text-lg font-semibold text-red-700">Sin precio cargado</p>

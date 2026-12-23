@@ -8,6 +8,7 @@ import { Escanear } from "@/componentes/panel/Escanear";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { AvisoFotosCoronel } from "@/componentes/panel/AvisoFotosCoronel";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { moneda } from "@/lib/formato";
 import { puede } from "@/lib/permisos";
 
 /** Para el administrador: si hubo errores en las últimas 24 horas, un aviso que lleva al registro. */
@@ -32,6 +33,22 @@ function ErroresRecientes() {
   );
 }
 
+/** Lo apartado para clientes: cuánto hay y si a algo se le pasó la fecha. */
+function GuardadosParaClientes() {
+  const { datos: g } = useCargar(async () => (await supabaseNavegador().rpc("guardados_resumen")).data);
+  if (!g?.abiertos) return null;
+  const detalle = [g.hoy && `${g.hoy} hasta hoy`, g.vencidos && `${g.vencidos} con la fecha pasada`].filter(Boolean).join(" · ");
+  return (
+    <Link href="/panel/guardados" className={`tarjeta flex items-center gap-3 p-4 hover:border-coral ${g.vencidos ? "border-amber-300 bg-amber-50" : ""}`} data-testid="aviso-guardados">
+      <span className="text-2xl" aria-hidden>🛍️</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{g.abiertos === 1 ? "1 guardado para un cliente" : `${g.abiertos} guardados para clientes`}</span>
+        <span className="block text-sm text-suave">{detalle || "Para retirar"}</span>
+      </span>
+    </Link>
+  );
+}
+
 /** Cuánta gente hay ahora en la web (se actualiza cada 30 s). */
 function EnLaWeb() {
   const [n, setN] = useState<number | null>(null);
@@ -47,6 +64,21 @@ function EnLaWeb() {
       <span className={`size-2.5 shrink-0 rounded-full ${n > 0 ? "bg-green-500" : "bg-borde"}`} />
       <span className="text-sm"><strong className="tabular-nums">{n}</strong> {n === 1 ? "persona en la web ahora" : "personas en la web ahora"}</span>
       <span className="ml-auto text-sm text-suave">Ver qué miran ›</span>
+    </Link>
+  );
+}
+
+/** Fiados que pasaron los días sin pagarse. */
+function FiadosParaReclamar() {
+  const { datos } = useCargar(async () => (await supabaseNavegador().rpc("fiados_avisos")).data);
+  if (!datos?.cantidad) return null;
+  return (
+    <Link href="/panel/fiados?ver=avisos" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral" data-testid="aviso-fiados">
+      <span className="text-2xl" aria-hidden>📒</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{datos.cantidad === 1 ? "1 fiado para reclamar" : `${datos.cantidad} fiados para reclamar`}: {moneda(datos.total)}</span>
+        <span className="block text-sm text-suave">Deben hace {datos.dias} días o más</span>
+      </span>
     </Link>
   );
 }
@@ -93,8 +125,10 @@ function Inicio() {
         ))}
       </section>
       <ErroresRecientes />
+      <FiadosParaReclamar />
       <EnLaWeb />
       <AvisoFotosCoronel />
+      <GuardadosParaClientes />
       {!!aRevisar && (
         <Link href="/panel/revisar" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral">
           <span className="text-2xl" aria-hidden>🔎</span>

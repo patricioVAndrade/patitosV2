@@ -4,15 +4,19 @@ import { usePathname } from "next/navigation";
 import type { Perfil } from "@/lib/supabase/database.types";
 import { puede } from "@/lib/permisos";
 import { env } from "@/lib/env";
-import { IconoAjustePrecio, IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear, IconoVerificar, IconoCompletar, IconoMarcas } from "@/componentes/ui/Iconos";
+import { IconoAjustePrecio, IconoEtiqueta, IconoFotos, IconoInicio, IconoLista, IconoMas, IconoReloj, IconoSalir, IconoUnir, IconoUsuarios, IconoFactura, IconoEstrella, IconoCarta, IconoCaja, IconoTarjeta, IconoVentas, IconoEscanear, IconoVerificar, IconoCompletar, IconoMarcas, IconoLibreta, IconoRegalo, IconoIngresos } from "@/componentes/ui/Iconos";
 
 /** Herramientas: en la PC van en la barra lateral; en el celular, dentro de "Más". */
 export function herramientasPanel(perfil: Perfil) {
   return [
+    { href: "/panel/fiados", texto: "Fiados", Icono: IconoLibreta, detalle: "Quién debe, cuánto y desde cuándo, con sus pagos" },
+    { href: "/panel/gift-cards", texto: "Gift cards", Icono: IconoRegalo, detalle: "Crear, imprimir y validar las tarjetas de regalo" },
+    { href: "/panel/mercado-pago", texto: "Pagos de Mercado Pago", Icono: IconoIngresos, detalle: "Las transferencias y los cobros que van entrando" },
     { href: "/panel/masiva", texto: "Carga Masiva", Icono: IconoFotos, detalle: "Subir muchas fotos juntas y cargarlas de a una" },
     { href: "/panel/factura", texto: "Cargar desde factura", Icono: IconoFactura, detalle: "Los artículos de un pedido, desde la foto o el PDF" },
     { href: "/panel/coronel", texto: "Coronel", Icono: IconoAjustePrecio, detalle: "Revisar costos, vincular y agregar por código" },
     { href: "/panel/dyg", texto: "DyG", Icono: IconoAjustePrecio, detalle: "Revisar costos, vincular y agregar por código" },
+    { href: "/panel/guardados", texto: "Guardados para clientes", Icono: IconoReloj, detalle: "Lo que se apartó y pasan a buscar después" },
     { href: "/panel/escanear-codigos", texto: "Escanear códigos que faltan", Icono: IconoEscanear, detalle: "Los que no tienen código de barras, de a uno, para escanearlos en el estante" },
     { href: "/panel/etiquetas", texto: "Etiquetas con código", Icono: IconoEtiqueta, detalle: "Código de barras para los que no traen, listo para imprimir" },
     { href: "/panel/marcas", texto: "Marcas", Icono: IconoMarcas, detalle: "Las marcas para elegir al cargar y unir repetidas" },

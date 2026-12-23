@@ -19,6 +19,12 @@ export function moneda(n: number | null | undefined): string {
   return n === null || n === undefined ? "" : pesos.format(Math.round(Number(n)));
 }
 
+/** «12.500,50» → 12500.5 (lo que se escribe a mano); 0 si no es un monto. */
+export function montoEscrito(t: string): number {
+  const n = Number(t.replace(/[^\d,]/g, "").replace(",", "."));
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
 export function urlFoto(ruta: string | null | undefined): string {
   if (!ruta) return "/sin-foto.svg";
   return `${env.supabaseUrl}/storage/v1/object/public/productos/${ruta}`;
