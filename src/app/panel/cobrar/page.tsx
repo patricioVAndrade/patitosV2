@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { AvisoGuardado } from "@/componentes/panel/AvisoGuardado";
 import { Escaner } from "@/componentes/panel/Escaner";
 import { NoEncontrado } from "@/componentes/panel/Escanear";
 import { BuscarPorNombre, type Encontrado } from "@/componentes/panel/FichaPrecio";
 import { mensajeError } from "@/lib/errores";
 import { esCodigoDeBarras, moneda, urlFoto } from "@/lib/formato";
+import { guardadosEnCuenta } from "@/lib/mostrador";
 import { conRecargo, cuenta, pitido, subtotal, useCuenta, useLectorTeclado, valorCuota, type FormaPago, type ItemCuenta } from "@/lib/mostrador";
 import { IconoCerrar, IconoEscanear } from "@/componentes/ui/Iconos";
 import type { ConsultaMostrador } from "@/lib/supabase/database.types";
@@ -90,8 +92,18 @@ export default function PaginaCobrar() {
     cuenta.vaciar();
     setForma(null);
     setHoja(false);
+    await cerrarGuardados();
     setUltimo(null);
     avisar(`Venta guardada ✔ ${moneda(data.total)} · ${elegida.nombre}`);
+  }
+
+  /** Lo que venía de «Guardados» queda pago (y entregado, si se lo lleva), siempre que se haya cobrado entero. */
+  async function cerrarGuardados() {
+    for (const g of guardadosEnCuenta(items)) {
+      if (!g.completo) { avisar(`El guardado de ${g.nombre} sigue abierto: no se cobró todo.`, "info"); continue; }
+      const { error } = await supabase.rpc("cambiar_guardado", { p_id: g.id, p_accion: g.entregar ? "entregado" : "pagado", p_pagado: true });
+      if (error) avisar(`La venta se guardó, pero el guardado de ${g.nombre} no se actualizó. Marcalo en «Guardados».`, "error");
+    }
   }
 
   // Atajos de teclado (PC). Un número solo elige la forma de pago; si siguen llegando teclas
@@ -164,7 +176,10 @@ export default function PaginaCobrar() {
           </div>
 
           {ultimo?.encontrado ? (
-            <UltimoSumado p={ultimo} />
+            <>
+              <UltimoSumado p={ultimo} />
+              <AvisoGuardado producto={ultimo.id} />
+            </>
           ) : ultimo && !ultimo.encontrado ? (
             <NoEncontrado
               codigo={ultimo.codigo}
@@ -217,6 +232,12 @@ export default function PaginaCobrar() {
               </ul>
             )}
             {sinPrecio > 0 && <p className="mt-2 text-sm text-red-700">Falta el precio de {sinPrecio === 1 ? "un artículo" : `${sinPrecio} artículos`}.</p>}
+            {guardadosEnCuenta(items).map((g) => (
+              <p key={g.id} className="mt-2 rounded-xl bg-crema px-3 py-2 text-sm" data-testid="guardado-en-cuenta">
+                {!g.completo ? `Falta parte de lo guardado para ${g.nombre}: va a seguir abierto.` : g.entregar ? `Al cobrar, lo guardado para ${g.nombre} queda entregado.` : `Al cobrar, lo guardado para ${g.nombre} queda pago y lo retira después.`}
+              </p>
+            ))}
+            {items.length > 0 && !items.some((i) => i.guardado) && <Link href="/panel/guardados?nuevo=cuenta" className="btn-claro mt-2 w-full">Guardar para un cliente</Link>}
           </section>
 
           <div className="grid grid-cols-2 gap-2">

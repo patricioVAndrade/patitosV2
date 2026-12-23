@@ -2,6 +2,7 @@
 // Mostrador: la cuenta en curso vive en este navegador (no se pierde si se recarga o se corta
 // internet) y recién se guarda en la base al tocar «Cobrado».
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import type { Guardado } from "@/lib/supabase/database.types";
 
 export type ItemCuenta = {
   clave: string;               // producto_id o "varios-…"
@@ -11,6 +12,8 @@ export type ItemCuenta = {
   precio: number | null;       // de lista; null = sin precio cargado (se completa a mano)
   cantidad: number;
   foto: string | null;
+  /** Si viene de un guardado para un cliente: al cobrarlo entero queda pago (y entregado, si se lo lleva). */
+  guardado?: { id: number; nombre: string; unidades: number; entregar: boolean };
 };
 
 export type FormaPago = { id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean };
@@ -21,6 +24,18 @@ export function conRecargo(monto: number, recargo: number): number {
 }
 export const subtotal = (items: ItemCuenta[]) => Math.round(items.reduce((s, i) => s + (i.precio ?? 0) * i.cantidad, 0) * 100) / 100;
 export const valorCuota = (total: number, cuotas: number) => Math.round((total / Math.max(cuotas, 1)) * 100) / 100;
+
+/** Los guardados que hay en la cuenta, y si están enteros (no se les sacó nada). */
+export function guardadosEnCuenta(items: ItemCuenta[]) {
+  const porId = new Map<number, NonNullable<ItemCuenta["guardado"]> & { hay: number }>();
+  for (const i of items) {
+    if (!i.guardado) continue;
+    const g = porId.get(i.guardado.id) ?? { ...i.guardado, hay: 0 };
+    g.hay += i.cantidad;
+    porId.set(g.id, g);
+  }
+  return [...porId.values()].map(({ hay, ...g }) => ({ ...g, completo: hay >= g.unidades }));
+}
 
 // ------------------------------------------------------------------ la cuenta (localStorage)
 const CLAVE = "patitos.mostrador.cuenta";
@@ -70,6 +85,13 @@ export const cuenta = {
   },
   quitar(clave: string) { guardar(leer().filter((i) => i.clave !== clave)); },
   vaciar() { guardar([]); },
+  /** Pasa a la cuenta lo guardado para un cliente, con el precio que se le dijo. */
+  sumarGuardado(g: Guardado, entregar: boolean) {
+    const guardado = { id: g.id, nombre: g.nombre, unidades: g.items.reduce((s, i) => s + i.cantidad, 0), entregar };
+    guardar([...leer().filter((i) => i.guardado?.id !== g.id), ...g.items.map((i) => ({
+      clave: `guardado-${g.id}-${i.id}`, producto_id: i.producto_id, sku: i.sku, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, foto: i.ruta_thumb, guardado,
+    }))]);
+  },
 };
 
 // ------------------------------------------------------------------ lector de códigos

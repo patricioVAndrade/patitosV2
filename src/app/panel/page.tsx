@@ -32,6 +32,22 @@ function ErroresRecientes() {
   );
 }
 
+/** Lo apartado para clientes: cuánto hay y si a algo se le pasó la fecha. */
+function GuardadosParaClientes() {
+  const { datos: g } = useCargar(async () => (await supabaseNavegador().rpc("guardados_resumen")).data);
+  if (!g?.abiertos) return null;
+  const detalle = [g.hoy && `${g.hoy} hasta hoy`, g.vencidos && `${g.vencidos} con la fecha pasada`].filter(Boolean).join(" · ");
+  return (
+    <Link href="/panel/guardados" className={`tarjeta flex items-center gap-3 p-4 hover:border-coral ${g.vencidos ? "border-amber-300 bg-amber-50" : ""}`} data-testid="aviso-guardados">
+      <span className="text-2xl" aria-hidden>🛍️</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{g.abiertos === 1 ? "1 guardado para un cliente" : `${g.abiertos} guardados para clientes`}</span>
+        <span className="block text-sm text-suave">{detalle || "Para retirar"}</span>
+      </span>
+    </Link>
+  );
+}
+
 /** Cuánta gente hay ahora en la web (se actualiza cada 30 s). */
 function EnLaWeb() {
   const [n, setN] = useState<number | null>(null);
@@ -95,6 +111,7 @@ function Inicio() {
       <ErroresRecientes />
       <EnLaWeb />
       <AvisoFotosCoronel />
+      <GuardadosParaClientes />
       {!!aRevisar && (
         <Link href="/panel/revisar" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral">
           <span className="text-2xl" aria-hidden>🔎</span>

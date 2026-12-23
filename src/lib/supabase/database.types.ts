@@ -239,6 +239,11 @@ export type Database = {
       anular_venta: { Args: { p_id: number }; Returns: null };
       ventas_del_dia: { Args: { p_dia?: string | null }; Returns: VentasDelDia };
       ventas_periodo: { Args: { p_desde: string; p_hasta: string }; Returns: VentasPeriodo };
+      guardados_lista: { Args: { p_cerrados?: boolean }; Returns: Guardado[] };
+      guardados_resumen: { Args: Record<string, never>; Returns: { abiertos: number; hoy: number; vencidos: number } };
+      guardados_de_producto: { Args: { p_producto: string }; Returns: number };
+      guardar_guardado: { Args: { p: Json }; Returns: number };
+      cambiar_guardado: { Args: { p_id: number; p_accion: string; p_pagado?: boolean }; Returns: null };
       guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
       resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
@@ -315,6 +320,13 @@ export type ResumenCartitas = {
   /** Lo que escribieron (no está en el catálogo): para pedirlo al proveedor */
   textos: { texto: string; veces: number }[];
   articulos: { id: string; sku: string; nombre: string; ruta_thumb: string | null; veces: number }[];
+};
+
+/** Artículos guardados para un cliente. `precio` es el del día en que se guardó; `precio_hoy`, el actual. */
+export type Guardado = {
+  id: number; nombre: string; telefono: string | null; nota: string | null; hasta: string | null; pagado: boolean;
+  estado: "guardado" | "entregado" | "cancelado"; creado: string; cerrado_en: string | null; quien: string | null; cerro: string | null;
+  items: { id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number | null; cantidad: number; precio_hoy: number | null; ruta_thumb: string | null }[];
 };
 
 /** Lo que ve el mostrador al escanear: precio REAL de venta (nunca el costo). */
