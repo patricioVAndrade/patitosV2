@@ -58,6 +58,8 @@ test.describe("Guardados para clientes", () => {
     await expect(t).toContainText(/2 × auto de prueba e2e/i);
     await expect(t).toContainText("Moño de regalo");
     await expect(t).toContainText("Paga al retirar");
+    await expect(t.getByTestId("fecha-precio").first()).toHaveText("Precio de hoy");
+    await expect(t.getByRole("button", { name: /Pasar al precio de hoy/ })).toHaveCount(0); // no cambió
     await expect(t.getByRole("link", { name: "Avisar por WhatsApp" })).toHaveAttribute("href", /wa\.me\/5493582400000/);
 
     // la foto se ve en la tarjeta y en grande; no se puede ver sin haber entrado al panel
@@ -142,6 +144,40 @@ test.describe("Guardados para clientes", () => {
     await page.getByRole("button", { name: "Entregados y cancelados" }).click();
     await t.getByRole("button", { name: "Volver a guardar" }).click();
     await page.getByRole("button", { name: "Para retirar" }).click();
+    await t.getByRole("button", { name: "Entregar", exact: true }).click();
+    await expect(page.getByText("No hay nada guardado para clientes.")).toBeVisible();
+
+    await page.goto(`${PANEL}/panel/ventas`);
+    const venta = page.getByTestId("lista-ventas").locator("> li").first();
+    await venta.locator("summary").click();
+    await venta.getByRole("button", { name: "Anular esta venta" }).click();
+    await seguir(page);
+    await expect(venta).toContainText("ANULADA");
+  });
+
+  test("cobrado como fiado y retira después: no figura como pago", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await page.goto(`${PANEL}/panel/cobrar`);
+    await page.evaluate(() => localStorage.removeItem("patitos.mostrador.cuenta"));
+    await page.reload();
+    await page.getByLabel("Código", { exact: true }).fill(CODIGO);
+    await page.getByLabel("Código", { exact: true }).press("Enter");
+    await page.getByRole("link", { name: "Guardar para un cliente" }).click();
+    await page.getByLabel("Nombre", { exact: true }).fill("Cliente Fiado");
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    const t = tarjeta(page, "Cliente Fiado");
+    await t.getByRole("button", { name: "Cobrar, retira después" }).click();
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+    await page.getByRole("radio", { name: /^Fiado/ }).click();
+    await page.getByRole("button", { name: "+ Nueva persona" }).click();
+    await page.getByTestId("form-persona").getByLabel("Nombre y apellido").fill("Zulema Guardatti");
+    await page.getByRole("button", { name: "Dar de alta" }).click();
+    await page.getByRole("button", { name: /^Anotar fiado/ }).click();
+    await expect(page.getByText(/Venta guardada/)).toBeVisible();
+
+    await page.goto(`${PANEL}/panel/guardados`);
+    await expect(t).toContainText("Anotado en Fiados");
+    await expect(t).not.toContainText("Ya está pago");
     await t.getByRole("button", { name: "Entregar", exact: true }).click();
     await expect(page.getByText("No hay nada guardado para clientes.")).toBeVisible();
 

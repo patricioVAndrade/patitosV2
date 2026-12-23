@@ -19,6 +19,17 @@ export function fechaCorta(fecha: string): string {
   return `${dia} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
 }
 
+/** Desde cuántos días el precio guardado se marca como viejo. */
+export const PRECIO_VIEJO = 30;
+/** De cuándo es el precio de lo guardado: «Precio del 13/11/26 (hace 40 días)». */
+export function edadPrecio(iso: string, ahora = new Date()): { dias: number; texto: string } {
+  const fecha = fechaLocal(0, new Date(iso));
+  const dias = Math.max(0, Math.round((Date.parse(fechaLocal(0, ahora)) - Date.parse(fecha)) / 86_400_000));
+  if (!dias) return { dias, texto: "Precio de hoy" };
+  const [a, m, d] = fecha.split("-");
+  return { dias, texto: `Precio del ${d}/${m}/${a!.slice(2)} (${dias === 1 ? "ayer" : `hace ${dias} días`})` };
+}
+
 export type Plazo = "vencido" | "hoy" | "despues" | "sin_fecha";
 export function plazo(hasta: string | null, hoy = fechaLocal()): Plazo {
   if (!hasta) return "sin_fecha";

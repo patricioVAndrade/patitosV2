@@ -30,6 +30,7 @@ create table public.guardado_items (
   sku          text,
   nombre       text not null check (char_length(btrim(nombre)) between 1 and 200),
   precio       numeric(12,2) check (precio >= 0),                          -- unitario, de lista; null = sin precio cargado
+  precio_fecha timestamptz not null default now(),                         -- de cuándo es ese precio
   cantidad     integer not null check (cantidad between 1 and 999)
 );
 create index guardado_items_guardado on public.guardado_items (guardado_id);
@@ -68,7 +69,7 @@ begin
              'items', (
                select jsonb_agg(jsonb_build_object(
                         'id', i.id, 'producto_id', i.producto_id, 'sku', i.sku, 'nombre', i.nombre,
-                        'precio', i.precio, 'cantidad', i.cantidad, 'precio_hoy', p.precio, 'ruta_thumb', img.ruta_thumb)
+                        'precio', i.precio, 'precio_fecha', i.precio_fecha, 'cantidad', i.cantidad, 'precio_hoy', p.precio, 'ruta_thumb', img.ruta_thumb)
                       order by i.id)
                  from public.guardado_items i
                  left join public.productos p on p.id = i.producto_id
@@ -117,6 +118,7 @@ declare
   v_nombre text := btrim(regexp_replace(coalesce(p ->> 'nombre', ''), '\s+', ' ', 'g'));
   v_items  jsonb := p -> 'items';
   v_fotos  text[];
+  v_antes  jsonb := '[]';
 begin
   if not public.es_staff() then
     raise exception 'Sin permiso' using errcode = '42501';
@@ -156,11 +158,17 @@ begin
     if not found then
       raise exception 'Ese guardado no existe o ya se cerró' using errcode = 'P0002';
     end if;
+    -- el que sigue con el mismo precio conserva la fecha de ese precio
+    select coalesce(jsonb_agg(to_jsonb(i)), '[]') into v_antes from public.guardado_items i where i.guardado_id = v_id;
     delete from public.guardado_items where guardado_id = v_id;
   end if;
 
-  insert into public.guardado_items (guardado_id, producto_id, sku, nombre, precio, cantidad)
-  select v_id, pr.id, pr.sku, left(btrim(x.valor ->> 'nombre'), 200), round((x.valor ->> 'precio')::numeric, 2), (x.valor ->> 'cantidad')::int
+  insert into public.guardado_items (guardado_id, producto_id, sku, nombre, precio, cantidad, precio_fecha)
+  select v_id, pr.id, pr.sku, left(btrim(x.valor ->> 'nombre'), 200), round((x.valor ->> 'precio')::numeric, 2), (x.valor ->> 'cantidad')::int,
+         coalesce((select min((a ->> 'precio_fecha')::timestamptz) from jsonb_array_elements(v_antes) a
+                    where (a ->> 'producto_id') is not distinct from nullif(x.valor ->> 'producto_id', '')
+                      and a ->> 'nombre' = left(btrim(x.valor ->> 'nombre'), 200)
+                      and (a ->> 'precio')::numeric is not distinct from round((x.valor ->> 'precio')::numeric, 2)), now())
     from jsonb_array_elements(v_items) with ordinality x(valor, orden)
     left join public.productos pr on pr.id = nullif(x.valor ->> 'producto_id', '')::uuid
    order by x.orden;
@@ -192,7 +200,23 @@ begin
   end if;
 end $$;
 
+-- Pasa lo guardado (que todavía no se cobró) al precio que tiene hoy cada artículo. Lo que no tiene código queda igual.
+create function public.actualizar_precios_guardado(p_id bigint)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.es_staff() then
+    raise exception 'Sin permiso' using errcode = '42501';
+  end if;
+  perform 1 from public.guardados where id = p_id and estado = 'guardado' and not pagado for update;
+  if not found then
+    raise exception 'Ese guardado no existe o ya se cobró' using errcode = 'P0002';
+  end if;
+  update public.guardado_items i set precio = p.precio, precio_fecha = now()
+    from public.productos p
+   where i.guardado_id = p_id and p.id = i.producto_id and p.precio is not null;
+end $$;
+
 revoke all on function public.guardados_lista(boolean), public.guardados_resumen(), public.guardados_de_producto(uuid),
-  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean, boolean) from public, anon;
+  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean, boolean), public.actualizar_precios_guardado(bigint) from public, anon;
 grant execute on function public.guardados_lista(boolean), public.guardados_resumen(), public.guardados_de_producto(uuid),
-  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean, boolean) to authenticated;
+  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean, boolean), public.actualizar_precios_guardado(bigint) to authenticated;

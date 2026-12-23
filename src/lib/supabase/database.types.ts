@@ -257,6 +257,7 @@ export type Database = {
       guardados_resumen: { Args: Record<string, never>; Returns: { abiertos: number; hoy: number; vencidos: number } };
       guardados_de_producto: { Args: { p_producto: string }; Returns: number };
       guardar_guardado: { Args: { p: Json }; Returns: number };
+      actualizar_precios_guardado: { Args: { p_id: number }; Returns: null };
       cambiar_guardado: { Args: { p_id: number; p_accion: string; p_pagado?: boolean; p_fiado?: boolean }; Returns: null };
       guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
@@ -340,7 +341,7 @@ export type ResumenCartitas = {
 export type Guardado = {
   id: number; nombre: string; telefono: string | null; nota: string | null; hasta: string | null; pagado: boolean; fiado: boolean; fotos: string[];
   estado: "guardado" | "entregado" | "cancelado"; creado: string; cerrado_en: string | null; quien: string | null; cerro: string | null;
-  items: { id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number | null; cantidad: number; precio_hoy: number | null; ruta_thumb: string | null }[];
+  items: { id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number | null; precio_fecha: string; cantidad: number; precio_hoy: number | null; ruta_thumb: string | null }[];
 };
 
 /** Lo que ve el mostrador al escanear: precio REAL de venta (nunca el costo). */

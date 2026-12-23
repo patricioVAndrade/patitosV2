@@ -57,6 +57,23 @@ select pg_temp.falla($$select guardar_guardado('{"nombre": " ", "items": [{"nomb
 select pg_temp.falla($$select guardar_guardado('{"nombre": "Ana Prueba", "items": [{"nombre": "x", "cantidad": 0}]}')$$, '22023', 'cantidad inválida');
 select pg_temp.falla($$insert into guardados (nombre) values ('Directo')$$, '42501', 'no se escribe directo en la tabla');
 
+-- ---------------------------------------------------------- de cuándo es el precio
+reset role;
+update guardado_items set precio_fecha = now() - interval '60 days' where guardado_id = (select g from t);
+update productos set precio = 11000 where id = (select prod from t);
+select pg_temp.como('00000000-0000-0000-0000-00000000d001');
+select guardar_guardado(jsonb_build_object('id', g, 'nombre', 'Ana Prueba', 'items', jsonb_build_array(
+  jsonb_build_object('producto_id', prod, 'nombre', 'GUARDADO PRUEBA MUÑECA', 'precio', 9000, 'cantidad', 3),
+  jsonb_build_object('producto_id', null, 'nombre', 'Moño', 'precio', 700, 'cantidad', 1)))) from t;
+select pg_temp.ok((select bool_and(case when producto_id is null then precio_fecha > now() - interval '1 day' else precio_fecha < now() - interval '59 days' end)
+  from guardado_items where guardado_id = (select g from t)), 'al cambiar otra cosa, el precio conserva su fecha; el precio nuevo lleva la de hoy');
+select actualizar_precios_guardado((select g from t));
+select pg_temp.ok((select precio = 11000 and precio_fecha > now() - interval '1 day' from guardado_items where guardado_id = (select g from t) and producto_id is not null), 'se pasa al precio de hoy, con la fecha de hoy');
+select pg_temp.ok((select precio = 700 from guardado_items where guardado_id = (select g from t) and producto_id is null), 'lo que no tiene código queda igual');
+select cambiar_guardado((select g from t), 'pagado');
+select pg_temp.falla($$select actualizar_precios_guardado((select g from t))$$, 'P0002', 'si ya se cobró, el precio no se toca');
+select cambiar_guardado((select g from t), 'no_pagado');
+
 -- ---------------------------------------------------------- cambiar
 select guardar_guardado(jsonb_build_object('id', g, 'nombre', 'Ana Prueba', 'hasta', '', 'items', jsonb_build_array(
   jsonb_build_object('producto_id', prod, 'nombre', 'GUARDADO PRUEBA MUÑECA', 'precio', 9000, 'cantidad', 1)))) from t;
@@ -100,6 +117,7 @@ select pg_temp.falla($$insert into storage.objects (bucket_id, name) values ('gu
 select pg_temp.falla($$select guardados_lista()$$, '42501', 'pendiente: sin lista');
 select pg_temp.falla($$select guardar_guardado('{}')$$, '42501', 'pendiente: no guarda');
 select pg_temp.falla($$select cambiar_guardado(1, 'entregado')$$, '42501', 'pendiente: no cambia');
+select pg_temp.falla($$select actualizar_precios_guardado(1)$$, '42501', 'pendiente: no toca precios');
 select pg_temp.como(null);
 select pg_temp.falla($$select * from guardados$$, '42501', 'el público no lee la tabla');
 select pg_temp.falla($$select guardados_lista()$$, '42501', 'el público no llama a la lista');

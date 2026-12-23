@@ -9,7 +9,7 @@ import { FormGuardado } from "@/componentes/panel/FormGuardado";
 import { VerFotosGuardado } from "@/componentes/panel/FotosGuardado";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, linkWhatsApp, moneda, urlFoto } from "@/lib/formato";
-import { coincideGuardado, fechaCorta, plazo, telefonoWhatsApp, textoAviso, totalGuardado } from "@/lib/guardados";
+import { coincideGuardado, edadPrecio, fechaCorta, plazo, PRECIO_VIEJO, telefonoWhatsApp, textoAviso, totalGuardado } from "@/lib/guardados";
 import { cuenta, useCuenta } from "@/lib/mostrador";
 import type { Guardado } from "@/lib/supabase/database.types";
 
@@ -76,6 +76,17 @@ function Fecha({ g }: { g: Guardado }) {
   return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${color}`}>{texto}</span>;
 }
 
+/** De cuándo es el precio guardado y, si cambió, cuánto sale hoy. */
+function FechaPrecio({ i, vigente }: { i: Guardado["items"][number]; vigente: boolean }) {
+  const { dias, texto } = edadPrecio(i.precio_fecha);
+  const cambio = vigente && i.precio_hoy !== null && i.precio_hoy !== i.precio;
+  return (
+    <p className={`text-xs ${vigente && dias >= PRECIO_VIEJO ? "font-medium text-red-700" : "text-suave"}`} data-testid="fecha-precio">
+      {texto}{cambio && <span className="block font-medium text-amber-900">Hoy sale {moneda(i.precio_hoy)}{i.cantidad > 1 ? " c/u" : ""}</span>}
+    </p>
+  );
+}
+
 function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise<void>; editar: () => void }) {
   const router = useRouter();
   const { avisar, confirmar } = usePanel();
@@ -83,7 +94,7 @@ function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise
   const [ocupado, setOcupado] = useState(false);
   const abierto = g.estado === "guardado";
   const wa = telefonoWhatsApp(g.telefono);
-  const cambiaron = !g.pagado && abierto && g.items.some((i) => i.precio !== null && i.precio_hoy !== null && i.precio_hoy !== i.precio);
+  const cambiaron = !g.pagado && abierto && g.items.some((i) => i.precio_hoy !== null && i.precio_hoy !== i.precio);
 
   async function cambiar(accion: "pagado" | "no_pagado" | "entregado" | "cancelado" | "reabrir", listo: string) {
     setOcupado(true);
@@ -97,6 +108,15 @@ function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise
     if (otros && !await confirmar("En Cobrar ya hay una cuenta empezada.\n\n¿Sumarle este guardado?")) return;
     cuenta.sumarGuardado(g, entregar);
     router.push("/panel/cobrar");
+  }
+  const totalHoy = totalGuardado({ items: g.items.map((i) => ({ ...i, precio: i.precio_hoy ?? i.precio })) });
+  async function precioDeHoy() {
+    if (!await confirmar(`¿Pasar lo guardado para ${g.nombre} al precio de hoy?\n\nAntes: ${moneda(totalGuardado(g))}\nHoy: ${moneda(totalHoy)}`)) return;
+    setOcupado(true);
+    const { error } = await supabaseNavegador().rpc("actualizar_precios_guardado", { p_id: g.id });
+    setOcupado(false);
+    if (error) avisar(mensajeError(error), "error"); else avisar("Quedó con el precio de hoy ✔");
+    recargar();
   }
   const link = "underline underline-offset-2 disabled:opacity-50";
 
@@ -117,7 +137,7 @@ function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise
             <img src={urlFoto(i.ruta_thumb)} alt="" className="size-12 shrink-0 rounded-lg bg-crema object-contain" />
             <div className="min-w-0 flex-1 text-sm leading-tight">
               <p className="line-clamp-2">{i.cantidad > 1 && <strong>{i.cantidad} × </strong>}{i.nombre}</p>
-              {abierto && !g.pagado && i.precio !== null && i.precio_hoy !== null && i.precio_hoy !== i.precio && <p className="text-xs text-amber-900">Hoy sale {moneda(i.precio_hoy)}</p>}
+              {i.precio !== null && <FechaPrecio i={i} vigente={abierto && !g.pagado} />}
             </div>
             <span className="shrink-0 text-sm font-semibold tabular-nums">{i.precio === null ? "Sin precio" : moneda(i.precio * i.cantidad)}</span>
           </li>
@@ -128,7 +148,7 @@ function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${g.pagado && !g.fiado ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{g.fiado ? "Anotado en Fiados" : g.pagado ? "Ya está pago" : abierto ? "Paga al retirar" : "Sin marcar como pago"}</span>
         <span className="text-lg font-bold tabular-nums">{moneda(totalGuardado(g))}</span>
       </div>
-      {cambiaron && <p className="text-xs text-suave">Se cobra el precio del día en que se guardó. En «Cambiar» podés quitar el artículo y volver a agregarlo con el de hoy.</p>}
+      {cambiaron && <button type="button" className="btn-claro w-full" disabled={ocupado} onClick={precioDeHoy}>Pasar al precio de hoy: {moneda(totalHoy)}</button>}
       {abierto && (
         <div className="grid grid-cols-2 gap-2">
           {g.pagado

@@ -127,16 +127,16 @@ export default function PaginaCobrar() {
     cuenta.vaciar();
     limpiarPago();
     setHoja(false);
-    await cerrarGuardados();
+    await cerrarGuardados(!soloGift && forma === "fiado");
     setUltimo(null);
     avisar(`Venta guardada ✔ ${moneda(data.total)} · ${como}${data.vuelto > 0 ? ` · devolver ${moneda(data.vuelto)}` : ""}`);
   }
 
-  /** Lo que venía de «Guardados» queda pago (y entregado, si se lo lleva), siempre que se haya cobrado entero. */
-  async function cerrarGuardados() {
+  /** Lo que venía de «Guardados» queda cobrado (y entregado, si se lo lleva), siempre que se haya cobrado entero. */
+  async function cerrarGuardados(fiado: boolean) {
     for (const g of guardadosEnCuenta(items)) {
       if (!g.completo) { avisar(`El guardado de ${g.nombre} sigue abierto: no se cobró todo.`, "info"); continue; }
-      const { error } = await supabase.rpc("cambiar_guardado", { p_id: g.id, p_accion: g.entregar ? "entregado" : "pagado", p_pagado: true });
+      const { error } = await supabase.rpc("cambiar_guardado", { p_id: g.id, p_accion: g.entregar ? "entregado" : "pagado", p_pagado: true, p_fiado: fiado });
       if (error) avisar(`La venta se guardó, pero el guardado de ${g.nombre} no se actualizó. Marcalo en «Guardados».`, "error");
     }
   }
@@ -273,7 +273,7 @@ export default function PaginaCobrar() {
             {sinPrecio > 0 && <p className="mt-2 text-sm text-red-700">Falta el precio de {sinPrecio === 1 ? "un artículo" : `${sinPrecio} artículos`}.</p>}
             {guardadosEnCuenta(items).map((g) => (
               <p key={g.id} className="mt-2 rounded-xl bg-crema px-3 py-2 text-sm" data-testid="guardado-en-cuenta">
-                {!g.completo ? `Falta parte de lo guardado para ${g.nombre}: va a seguir abierto.` : g.entregar ? `Al cobrar, lo guardado para ${g.nombre} queda entregado.` : `Al cobrar, lo guardado para ${g.nombre} queda pago y lo retira después.`}
+                {!g.completo ? `Falta parte de lo guardado para ${g.nombre}: va a seguir abierto.` : g.entregar ? `Al cobrar, lo guardado para ${g.nombre} queda entregado.` : `Al cobrar, lo guardado para ${g.nombre} queda cobrado y lo retira después.`}
               </p>
             ))}
             {items.length > 0 && !items.some((i) => i.guardado) && <Link href="/panel/guardados?nuevo=cuenta" className="btn-claro mt-2 w-full">Guardar para un cliente</Link>}
