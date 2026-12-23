@@ -8,12 +8,18 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { ErrorCarga } from "@/componentes/panel/ErrorCarga";
 import { mensajeError } from "@/lib/errores";
 import { moneda } from "@/lib/formato";
+import { giftLinda } from "@/lib/giftcards/codigo";
 import { hoyArgentina } from "@/lib/temporada";
 import { descargarExcel, FORMATO_PESOS } from "@/lib/excel";
-import type { VentasPeriodo } from "@/lib/supabase/database.types";
+import type { VentaDelDia, VentasPeriodo } from "@/lib/supabase/database.types";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ZONA });
+/** Cómo se pagó: «Gift card + Efectivo», «Fiado a Ana»… */
+const comoPago = (v: VentaDelDia) => {
+  const resto = v.persona ? `Fiado a ${v.persona}` : v.forma_pago;
+  return v.gift_card && resto !== "Gift card" ? `Gift card + ${resto}` : resto;
+};
 const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", timeZone: ZONA });
 const fechaLarga = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: ZONA });
 /** "2026-12-10" → "10/12/2026" */
@@ -40,6 +46,16 @@ function atajos(hoy: string) {
   ];
 }
 
+/** De qué se compone lo que entró en la caja (un fiado entra cuando se paga; una gift card, cuando se vende). */
+function renglonesCaja(d: VentasPeriodo): [string, number][] {
+  return [
+    ["Ventas cobradas", d.caja.ventas],
+    ...d.pagos_fiados.map((f): [string, number] => [`Pagos de fiados · ${f.forma_pago} (${f.cantidad})`, f.total]),
+    ...d.gift_vendidas.map((f): [string, number] => [`Gift cards vendidas · ${f.forma_pago} (${f.cantidad})`, f.total]),
+    ...(d.caja.vueltos ? [["Devuelto de gift cards", -d.caja.vueltos] as [string, number]] : []),
+  ];
+}
+
 /** Ventas guardadas desde «Cobrar»: un día o un período, con descarga en Excel. */
 export default function PaginaVentas() {
   const supabase = supabaseNavegador();
@@ -56,7 +72,7 @@ export default function PaginaVentas() {
   }, [desde, hasta]);
 
   async function anular(id: number, total: number) {
-    if (!await confirmar(`¿Anular esta venta de ${moneda(total)}?\n\nQueda en la lista tachada y no suma en el total.`)) return;
+    if (!await confirmar(`¿Anular esta venta de ${moneda(total)}?\n\nQueda en la lista tachada y no suma en el total. Si fue fiado, sale de la cuenta; si usó una gift card, vuelve a valer.`)) return;
     const { error } = await supabase.rpc("anular_venta", { p_id: id });
     if (error) return avisar(mensajeError(error), "error");
     avisar("Venta anulada");
@@ -73,9 +89,11 @@ export default function PaginaVentas() {
           columnas: [{ titulo: "Dato", ancho: 28 }, { titulo: "Valor", ancho: 18 }],
           filas: [
             ["Desde", diaLindo(d.desde)], ["Hasta", diaLindo(d.hasta)],
-            ["Ventas", d.cantidad], ["Artículos vendidos (unidades)", d.unidades], ["Total cobrado", d.total],
+            ["Ventas", d.cantidad], ["Artículos vendidos (unidades)", d.unidades], ["Total vendido", d.total], ["Entró en la caja", d.caja.total],
             [null, null], ["Por forma de pago", null],
             ...d.por_forma.map((f) => [`${f.forma_pago} (${f.cantidad})`, f.total] as (string | number)[]),
+            [null, null], ["Lo que entró en la caja", null],
+            ...renglonesCaja(d).map(([t, m]) => [t, m] as (string | number)[]),
           ],
         },
         {
@@ -87,9 +105,10 @@ export default function PaginaVentas() {
           nombre: "Ventas",
           columnas: [{ titulo: "Fecha", ancho: 12 }, { titulo: "Hora", ancho: 8 }, { titulo: "Forma de pago", ancho: 20 }, { titulo: "Cuotas", ancho: 8 },
             { titulo: "Recargo %", ancho: 10 }, { titulo: "De lista", ancho: 14, formato: FORMATO_PESOS }, { titulo: "Total", ancho: 14, formato: FORMATO_PESOS },
-            { titulo: "Cobró", ancho: 18 }, { titulo: "Estado", ancho: 10 }, { titulo: "Artículos", ancho: 60 }],
+            { titulo: "Cobró", ancho: 18 }, { titulo: "Estado", ancho: 10 }, { titulo: "Fiado a", ancho: 20 }, { titulo: "Gift card", ancho: 14 }, { titulo: "Pagó la gift card", ancho: 16, formato: FORMATO_PESOS },
+            { titulo: "Devuelto", ancho: 12, formato: FORMATO_PESOS }, { titulo: "Artículos", ancho: 60 }],
           filas: d.ventas.map((v) => [fechaLarga(v.fecha), hora(v.fecha), v.forma_pago, v.cuotas, v.recargo, v.subtotal, v.total, v.quien ?? null,
-            v.anulada ? "ANULADA" : "OK", v.items.map((i) => `${i.cantidad} × ${i.nombre}`).join(", ")]),
+            v.anulada ? "ANULADA" : "OK", v.persona, v.gift_card && giftLinda(v.gift_card), v.gift_monto || null, v.gift_vuelto || null, v.items.map((i) => `${i.cantidad} × ${i.nombre}`).join(", ")]),
         },
         {
           nombre: "Detalle",
@@ -154,6 +173,15 @@ export default function PaginaVentas() {
                 ))}
               </ul>
             )}
+            {(datos.caja.total !== datos.total || datos.pagos_fiados.length > 0) && (
+              <div className="mt-3 border-t border-borde pt-3 text-sm" data-testid="caja">
+                <p className="flex justify-between gap-2 font-semibold"><span>Entró en la caja</span><span className="tabular-nums">{moneda(datos.caja.total)}</span></p>
+                <ul className="mt-1 space-y-1 text-suave">
+                  {renglonesCaja(datos).map(([t, m]) => <li key={t} className="flex justify-between gap-2"><span>{t}</span><span className="tabular-nums">{m < 0 ? "−" : ""}{moneda(Math.abs(m))}</span></li>)}
+                </ul>
+                <p className="mt-1 text-xs text-suave">Sin lo fiado, que entra cuando lo pagan. Las gift cards entran cuando se venden.</p>
+              </div>
+            )}
             {!unDia && datos.por_dia.length > 1 && (
               <details className="mt-3 border-t border-borde pt-3 text-sm">
                 <summary className="cursor-pointer font-medium">Por día</summary>
@@ -198,7 +226,7 @@ export default function PaginaVentas() {
                       <span className="w-12 shrink-0 text-sm tabular-nums text-suave">{unDia ? hora(v.fecha) : <>{fechaCorta(v.fecha)}<br />{hora(v.fecha)}</>}</span>
                       <span className="min-w-0 flex-1 text-sm">
                         <span className="block truncate">{v.items.map((i) => (i.cantidad > 1 ? `${i.cantidad}× ` : "") + i.nombre).join(", ")}</span>
-                        <span className="block text-xs text-suave">{v.forma_pago}{v.quien ? ` · ${v.quien}` : ""}{v.anulada ? " · ANULADA" : ""}</span>
+                        <span className="block text-xs text-suave">{comoPago(v)}{v.quien ? ` · ${v.quien}` : ""}{v.anulada ? " · ANULADA" : ""}</span>
                       </span>
                       <span className={`shrink-0 font-semibold tabular-nums ${v.anulada ? "line-through" : ""}`}>{moneda(v.total)}</span>
                     </summary>
@@ -214,6 +242,7 @@ export default function PaginaVentas() {
                       <p className="mt-2 flex justify-between border-t border-borde pt-2 text-suave">
                         <span>De lista {moneda(v.subtotal)}{v.recargo ? ` · +${v.recargo}%` : ""}{v.cuotas > 1 ? ` · ${v.cuotas} cuotas` : ""}</span>
                       </p>
+                      {v.gift_card && <p className="text-suave">Gift card {giftLinda(v.gift_card)}: pagó {moneda(v.gift_monto)}{v.gift_vuelto ? ` y se devolvió ${moneda(v.gift_vuelto)}` : ""}</p>}
                       {!v.anulada && <button className="btn-claro mt-2 w-full text-red-700" onClick={() => anular(v.id, v.total)}>Anular esta venta</button>}
                     </div>
                   </details>
