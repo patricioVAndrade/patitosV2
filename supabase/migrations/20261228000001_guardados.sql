@@ -10,7 +10,9 @@ create table public.guardados (
   telefono     text check (char_length(telefono) <= 30),
   nota         text check (char_length(nota) <= 300),
   hasta        date,                             -- null = sin fecha
-  pagado       boolean not null default false,
+  pagado       boolean not null default false,   -- ya se cobró: al retirar solo se entrega
+  fiado        boolean not null default false,   -- se «cobró» anotándolo en la cuenta de fiados (la plata se debe allá)
+  fotos        text[] not null default '{}' check (cardinality(fotos) <= 4),   -- rutas en el bucket privado «guardados»
   estado       text not null default 'guardado' check (estado in ('guardado', 'entregado', 'cancelado')),
   creado       timestamptz not null default now(),
   creado_por   uuid default auth.uid() references auth.users(id) on delete set null,
@@ -40,6 +42,15 @@ create policy guardados_leer on public.guardados for select to authenticated usi
 create policy guardado_items_leer on public.guardado_items for select to authenticated using (public.es_staff());
 grant select on public.guardados, public.guardado_items to authenticated;
 
+-- Las fotos de lo guardado: bucket privado, solo para el personal
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('guardados', 'guardados', false, 1048576, array['image/jpeg'])
+on conflict (id) do update
+  set public = false, file_size_limit = 1048576, allowed_mime_types = array['image/jpeg'];
+create policy guardados_fotos_ver    on storage.objects for select to authenticated using (bucket_id = 'guardados' and public.es_staff());
+create policy guardados_fotos_subir  on storage.objects for insert to authenticated with check (bucket_id = 'guardados' and public.es_staff());
+create policy guardados_fotos_borrar on storage.objects for delete to authenticated using (bucket_id = 'guardados' and public.es_staff());
+
 create trigger auditar after insert or update on public.guardados for each row execute function public.auditar();
 
 -- Los abiertos (primero lo que vence antes) o los últimos 100 cerrados
@@ -52,7 +63,7 @@ begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
              'id', g.id, 'nombre', g.nombre, 'telefono', g.telefono, 'nota', g.nota, 'hasta', g.hasta,
-             'pagado', g.pagado, 'estado', g.estado, 'creado', g.creado, 'cerrado_en', g.cerrado_en,
+             'pagado', g.pagado, 'fiado', g.fiado, 'fotos', to_jsonb(g.fotos), 'estado', g.estado, 'creado', g.creado, 'cerrado_en', g.cerrado_en,
              'quien', coalesce(nullif(a.nombre, ''), a.email), 'cerro', coalesce(nullif(c.nombre, ''), c.email),
              'items', (
                select jsonb_agg(jsonb_build_object(
@@ -98,13 +109,14 @@ begin
            where i.producto_id = p_producto and g.estado = 'guardado');
 end $$;
 
--- p: {id?, nombre, telefono, nota, hasta, pagado, items: [{producto_id, nombre, precio, cantidad}]}
+-- p: {id?, nombre, telefono, nota, hasta, pagado, fotos: [rutas], items: [{producto_id, nombre, precio, cantidad}]}
 create function public.guardar_guardado(p jsonb)
 returns bigint language plpgsql security definer set search_path = '' as $$
 declare
   v_id     bigint := nullif(p ->> 'id', '')::bigint;
   v_nombre text := btrim(regexp_replace(coalesce(p ->> 'nombre', ''), '\s+', ' ', 'g'));
   v_items  jsonb := p -> 'items';
+  v_fotos  text[];
 begin
   if not public.es_staff() then
     raise exception 'Sin permiso' using errcode = '42501';
@@ -123,15 +135,23 @@ begin
     raise exception 'Hay un renglón con precio o cantidad inválida' using errcode = '22023';
   end if;
 
+  if jsonb_typeof(p -> 'fotos') = 'array' then
+    v_fotos := array(select jsonb_array_elements_text(p -> 'fotos'));
+    if cardinality(v_fotos) > 4 or exists (select 1 from unnest(v_fotos) f where f !~ '^\d{4}-\d{2}/[0-9a-f-]{36}\.jpg$') then
+      raise exception 'Se pueden guardar hasta 4 fotos' using errcode = '22023';
+    end if;
+  end if;
+
   if v_id is null then
-    insert into public.guardados (nombre, telefono, nota, hasta, pagado)
+    insert into public.guardados (nombre, telefono, nota, hasta, pagado, fotos)
     values (v_nombre, nullif(btrim(p ->> 'telefono'), ''), nullif(btrim(p ->> 'nota'), ''),
-            nullif(p ->> 'hasta', '')::date, coalesce((p ->> 'pagado')::boolean, false))
+            nullif(p ->> 'hasta', '')::date, coalesce((p ->> 'pagado')::boolean, false), coalesce(v_fotos, '{}'))
     returning id into v_id;
   else
     update public.guardados
        set nombre = v_nombre, telefono = nullif(btrim(p ->> 'telefono'), ''), nota = nullif(btrim(p ->> 'nota'), ''),
-           hasta = nullif(p ->> 'hasta', '')::date, pagado = coalesce((p ->> 'pagado')::boolean, pagado)
+           hasta = nullif(p ->> 'hasta', '')::date, pagado = coalesce((p ->> 'pagado')::boolean, pagado), fotos = coalesce(v_fotos, fotos),
+           fiado = fiado and coalesce((p ->> 'pagado')::boolean, pagado)
      where id = v_id and estado = 'guardado';
     if not found then
       raise exception 'Ese guardado no existe o ya se cerró' using errcode = 'P0002';
@@ -147,18 +167,19 @@ begin
   return v_id;
 end $$;
 
--- p_accion: pagado | no_pagado | entregado | cancelado | reabrir.  p_pagado: al entregar desde Cobrar, también queda pago
-create function public.cambiar_guardado(p_id bigint, p_accion text, p_pagado boolean default false)
+-- p_accion: pagado | no_pagado | entregado | cancelado | reabrir.  Desde Cobrar: p_pagado = ya se cobró;
+-- p_fiado = la venta quedó anotada en fiados
+create function public.cambiar_guardado(p_id bigint, p_accion text, p_pagado boolean default false, p_fiado boolean default false)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not public.es_staff() then
     raise exception 'Sin permiso' using errcode = '42501';
   end if;
   if p_accion in ('pagado', 'no_pagado') then
-    update public.guardados set pagado = (p_accion = 'pagado') where id = p_id and estado = 'guardado';
+    update public.guardados set pagado = (p_accion = 'pagado'), fiado = (p_accion = 'pagado' and coalesce(p_fiado, false)) where id = p_id and estado = 'guardado';
   elsif p_accion in ('entregado', 'cancelado') then
     update public.guardados
-       set estado = p_accion, cerrado_en = now(), cerrado_por = auth.uid(), pagado = pagado or coalesce(p_pagado, false)
+       set estado = p_accion, cerrado_en = now(), cerrado_por = auth.uid(), pagado = pagado or coalesce(p_pagado, false), fiado = fiado or coalesce(p_fiado, false)
      where id = p_id and estado = 'guardado';
   elsif p_accion = 'reabrir' then
     update public.guardados set estado = 'guardado', cerrado_en = null, cerrado_por = null
@@ -172,6 +193,6 @@ begin
 end $$;
 
 revoke all on function public.guardados_lista(boolean), public.guardados_resumen(), public.guardados_de_producto(uuid),
-  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean) from public, anon;
+  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean, boolean) from public, anon;
 grant execute on function public.guardados_lista(boolean), public.guardados_resumen(), public.guardados_de_producto(uuid),
-  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean) to authenticated;
+  public.guardar_guardado(jsonb), public.cambiar_guardado(bigint, text, boolean, boolean) to authenticated;

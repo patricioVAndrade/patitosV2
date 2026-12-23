@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // Guardados: apartar artículos para un cliente desde el panel y desde Cobrar, aviso al consultar,
@@ -6,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const PANEL = process.env.E2E_ADMIN_URL ?? "";
 const CODIGO = "7790000000017";
+const FOTOS = path.resolve("e2e/.tmp/storage-guardados");
 
 async function entrarComoAdmin(page: Page) {
   await page.goto(`${PANEL}/panel`);
@@ -41,6 +44,11 @@ test.describe("Guardados para clientes", () => {
     await form.getByLabel("Qué es").fill("Moño de regalo");
     await form.getByLabel("Precio", { exact: true }).fill("500");
     await form.getByRole("button", { name: "Agregar", exact: true }).click();
+    // foto de lo guardado: se saca con el celular o se elige de la galería; se puede quitar
+    await form.getByTestId("galeria-guardado").setInputFiles(["e2e/fotos/juguete1.jpg", "e2e/fotos/juguete2.jpg"]);
+    await expect(form.getByTestId("fotos-elegidas").locator("img")).toHaveCount(2);
+    await form.getByRole("button", { name: "Quitar la foto 2" }).click();
+    await expect(form.getByTestId("fotos-elegidas").locator("img")).toHaveCount(1);
     await form.getByLabel("Nombre", { exact: true }).fill("Clienta Prueba");
     await form.getByLabel(/^Teléfono/).fill("3582 400000");
     await form.getByRole("button", { name: "Mañana" }).click();
@@ -51,6 +59,21 @@ test.describe("Guardados para clientes", () => {
     await expect(t).toContainText("Moño de regalo");
     await expect(t).toContainText("Paga al retirar");
     await expect(t.getByRole("link", { name: "Avisar por WhatsApp" })).toHaveAttribute("href", /wa\.me\/5493582400000/);
+
+    // la foto se ve en la tarjeta y en grande; no se puede ver sin haber entrado al panel
+    await expect(t.getByTestId("fotos-guardado").locator("img")).toHaveCount(1);
+    await t.getByRole("button", { name: "Ver la foto 1 en grande" }).click();
+    await expect(page.getByRole("dialog", { name: "Foto 1 en grande" }).locator("img")).toBeVisible();
+    await page.keyboard.press("Escape");
+    // al cambiar otra cosa, la foto queda
+    await t.getByRole("button", { name: "Cambiar", exact: true }).click();
+    await expect(form.getByTestId("fotos-elegidas").locator("img")).toHaveCount(1);
+    await form.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(t.getByTestId("fotos-guardado").locator("img")).toHaveCount(1);
+    const guardadas = fs.readdirSync(FOTOS, { recursive: true }).map(String).filter((r) => r.endsWith(".jpg"));
+    expect(guardadas.length).toBeGreaterThan(0);
+    const sinSesion = await page.request.get(`${process.env.E2E_SUPABASE_URL ?? "http://127.0.0.1:54321"}/storage/v1/object/guardados/${guardadas[0]}`);
+    expect(sinSesion.status()).toBe(400);
 
     // Inicio y Consultar avisan; Consultar no dice para quién
     await page.goto(`${PANEL}/panel`);

@@ -4,7 +4,7 @@ import { guardadosEnCuenta, type ItemCuenta } from "@/lib/mostrador";
 import type { Guardado } from "@/lib/supabase/database.types";
 
 const g: Guardado = {
-  id: 1, nombre: "Ana Gómez", telefono: "3582 40-0000", nota: "lo retira la abuela", hasta: "2026-12-24", pagado: false, estado: "guardado",
+  id: 1, nombre: "Ana Gómez", telefono: "3582 40-0000", nota: "lo retira la abuela", hasta: "2026-12-24", pagado: false, fiado: false, fotos: [], estado: "guardado",
   creado: "2026-12-20T12:00:00Z", cerrado_en: null, quien: null, cerro: null,
   items: [
     { id: 1, producto_id: "a", sku: "PB-000001", nombre: "Muñeca", precio: 9000, cantidad: 2, precio_hoy: 9000, ruta_thumb: null },
@@ -34,6 +34,7 @@ describe("guardados para clientes", () => {
     expect(t).toMatch(/Total: \$\s18\.500/);
     expect(t).toContain("hasta el jue 24/12");
     expect(textoAviso({ ...g, pagado: true }, "2026-12-30")).toContain("Ya está pago");
+    expect(textoAviso({ ...g, pagado: true, fiado: true }, "2026-12-30")).not.toMatch(/pago|Total/);
     expect(textoAviso(g, "2026-12-30")).not.toContain("hasta");
     expect(telefonoWhatsApp("0358 15-4000001")).toBe("5493584000001");
     expect(telefonoWhatsApp("123")).toBeNull();

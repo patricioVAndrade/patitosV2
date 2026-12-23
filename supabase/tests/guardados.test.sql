@@ -63,7 +63,10 @@ select guardar_guardado(jsonb_build_object('id', g, 'nombre', 'Ana Prueba', 'has
 select pg_temp.ok(guardados_de_producto((select prod from t)) = 1 and (select hasta is null from guardados where id = (select g from t)), 'al cambiarlo se reemplazan los artículos y puede quedar sin fecha');
 select cambiar_guardado((select g from t), 'pagado');
 select pg_temp.ok((select pagado and estado = 'guardado' from guardados where id = (select g from t)), 'pago y todavía para retirar');
+select cambiar_guardado((select g from t), 'pagado', true, true);
+select pg_temp.ok((select pagado and fiado from guardados where id = (select g from t)), 'cobrado como fiado: no se vuelve a cobrar al retirar, y se sabe que se debe');
 select cambiar_guardado((select g from t), 'no_pagado');
+select pg_temp.ok((select not pagado and not fiado from guardados where id = (select g from t)), 'y se puede volver atrás');
 select cambiar_guardado((select g from t), 'entregado', true);
 select pg_temp.ok((select pagado and estado = 'entregado' and cerrado_por = '00000000-0000-0000-0000-00000000d001' from guardados where id = (select g from t)), 'entregado desde Cobrar: queda pago y con quién lo entregó');
 select pg_temp.ok(guardados_de_producto((select prod from t)) = 0, 'entregado ya no cuenta como guardado');
@@ -75,9 +78,25 @@ select cambiar_guardado((select g from t), 'cancelado');
 select pg_temp.ok((select estado = 'cancelado' and pagado from guardados where id = (select g from t)), 'se puede reabrir y cancelar');
 select pg_temp.falla($$select cambiar_guardado((select g from t), 'borrar')$$, '22023', 'acción desconocida');
 
+-- ---------------------------------------------------------- fotos
+select cambiar_guardado((select g from t), 'reabrir');
+create function pg_temp.con_fotos(fotos jsonb) returns bigint language sql as $$
+  select guardar_guardado(jsonb_build_object('id', (select g from t), 'nombre', 'Ana Prueba', 'items', '[{"nombre": "x", "cantidad": 1}]'::jsonb) || case when fotos is null then '{}' else jsonb_build_object('fotos', fotos) end) $$;
+grant execute on function pg_temp.con_fotos(jsonb) to authenticated;
+select pg_temp.con_fotos('["2026-12/00000000-0000-0000-0000-000000000001.jpg"]');
+select pg_temp.con_fotos(null);
+select pg_temp.ok((select x -> 'fotos' ->> 0 = '2026-12/00000000-0000-0000-0000-000000000001.jpg' from jsonb_array_elements(guardados_lista()) x where (x ->> 'id')::bigint = (select g from t)), 'la foto queda y sale en la lista, aunque después se cambie otra cosa');
+select pg_temp.con_fotos('[]');
+select pg_temp.ok((select fotos = '{}' from guardados where id = (select g from t)), 'se puede quitar');
+select pg_temp.falla($$select pg_temp.con_fotos('["../productos/x.jpg"]')$$, '22023', 'no acepta cualquier ruta');
+select pg_temp.ok((select not public from storage.buckets where id = 'guardados'), 'el lugar de las fotos es privado');
+insert into storage.objects (bucket_id, name) values ('guardados', 'prueba.jpg');
+
 -- ---------------------------------------------------------- permisos
 select pg_temp.como('00000000-0000-0000-0000-00000000d002');
 select pg_temp.ok((select count(*) from guardados) = 0, 'un usuario pendiente no ve nada');
+select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'guardados') = 0, 'ni las fotos');
+select pg_temp.falla($$insert into storage.objects (bucket_id, name) values ('guardados', 'otra.jpg')$$, '42501', 'ni puede subir');
 select pg_temp.falla($$select guardados_lista()$$, '42501', 'pendiente: sin lista');
 select pg_temp.falla($$select guardar_guardado('{}')$$, '42501', 'pendiente: no guarda');
 select pg_temp.falla($$select cambiar_guardado(1, 'entregado')$$, '42501', 'pendiente: no cambia');

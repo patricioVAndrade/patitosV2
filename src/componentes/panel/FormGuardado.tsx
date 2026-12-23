@@ -5,6 +5,7 @@ import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { Escaner } from "@/componentes/panel/Escaner";
 import { BuscarPorNombre } from "@/componentes/panel/FichaPrecio";
+import { borrarFotosGuardado, ElegirFotosGuardado, subirFotosGuardado, type FotoGuardado } from "@/componentes/panel/FotosGuardado";
 import { IconoCerrar, IconoEscanear } from "@/componentes/ui/Iconos";
 import { mensajeError } from "@/lib/errores";
 import { moneda, urlFoto } from "@/lib/formato";
@@ -30,6 +31,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
   const [nota, setNota] = useState(guardado?.nota ?? "");
   const [hasta, setHasta] = useState(guardado ? guardado.hasta ?? "" : fechaLocal(7));
   const [pagado, setPagado] = useState(guardado?.pagado ?? false);
+  const [fotos, setFotos] = useState<FotoGuardado[]>(guardado?.fotos ?? []);
   const [codigo, setCodigo] = useState("");
   const [camara, setCamara] = useState(false);
   const [varios, setVarios] = useState<{ texto: string; monto: string } | null>(null);
@@ -60,12 +62,21 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
 
   async function guardar() {
     setGuardando(true);
+    let subidas: { rutas: string[]; nuevas: string[] };
+    try {
+      subidas = await subirFotosGuardado(fotos);
+    } catch (e) {
+      setGuardando(false);
+      return avisar(`No se pudo subir la foto. ${mensajeError(e)}`, "error");
+    }
     const { error } = await supabase.rpc("guardar_guardado", {
       p: {
-        id: guardado?.id ?? null, nombre, telefono, nota, hasta: hasta || null, pagado,
+        id: guardado?.id ?? null, nombre, telefono, nota, hasta: hasta || null, pagado, fotos: subidas.rutas,
         items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad })),
       },
     });
+    // si no se guardó, sobran las recién subidas; si se guardó, las que se quitaron
+    await borrarFotosGuardado(error ? subidas.nuevas : (guardado?.fotos ?? []).filter((r) => !subidas.rutas.includes(r))).catch(() => undefined);
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
     alGuardar(nombre.trim());
@@ -121,6 +132,11 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
             <p className="flex justify-between border-t border-borde pt-2 font-semibold"><span>Total</span><span className="tabular-nums" data-testid="total-guardado">{moneda(subtotal(items))}</span></p>
           </>
         )}
+      </section>
+
+      <section className="tarjeta space-y-2 p-3" aria-label="Fotos">
+        <h2 className="font-semibold">Foto de lo guardado <span className="font-normal text-suave">(opcional)</span></h2>
+        <ElegirFotosGuardado fotos={fotos} cambiar={setFotos} />
       </section>
 
       <form className="tarjeta space-y-3 p-3" aria-label="Cliente" onSubmit={(e) => { e.preventDefault(); if (listo) guardar(); }}>

@@ -6,6 +6,7 @@ import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { ErrorCarga } from "@/componentes/panel/ErrorCarga";
 import { FormGuardado } from "@/componentes/panel/FormGuardado";
+import { VerFotosGuardado } from "@/componentes/panel/FotosGuardado";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, linkWhatsApp, moneda, urlFoto } from "@/lib/formato";
 import { coincideGuardado, fechaCorta, plazo, telefonoWhatsApp, textoAviso, totalGuardado } from "@/lib/guardados";
@@ -122,8 +123,9 @@ function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise
           </li>
         ))}
       </ul>
+      <VerFotosGuardado rutas={g.fotos} />
       <div className="flex items-center justify-between gap-2 border-t border-borde pt-2">
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${g.pagado ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{g.pagado ? "Ya está pago" : abierto ? "Paga al retirar" : "Sin marcar como pago"}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${g.pagado && !g.fiado ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{g.fiado ? "Anotado en Fiados" : g.pagado ? "Ya está pago" : abierto ? "Paga al retirar" : "Sin marcar como pago"}</span>
         <span className="text-lg font-bold tabular-nums">{moneda(totalGuardado(g))}</span>
       </div>
       {cambiaron && <p className="text-xs text-suave">Se cobra el precio del día en que se guardó. En «Cambiar» podés quitar el artículo y volver a agregarlo con el de hoy.</p>}
@@ -144,7 +146,7 @@ function Tarjeta({ g, recargar, editar }: { g: Guardado; recargar: () => Promise
             <button type="button" className={link} onClick={editar}>Cambiar</button>
             <button type="button" className={link} disabled={ocupado} onClick={() => (g.pagado ? cambiar("no_pagado", "Queda para pagar al retirar") : cambiar("pagado", "Marcado como pago ✔"))}>{g.pagado ? "No está pago" : "Ya lo pagó"}</button>
             <button type="button" className={link} disabled={ocupado} onClick={async () => {
-              if (await confirmar(`¿Cancelar lo guardado para ${g.nombre}?${g.pagado ? "\n\nFigura pago: acordate de devolverle la plata." : ""}\n\nQueda en «Entregados y cancelados» por si hay que volver atrás.`)) cambiar("cancelado", "Cancelado");
+              if (await confirmar(`¿Cancelar lo guardado para ${g.nombre}?${g.fiado ? "\n\nQuedó anotado en Fiados: anulá la venta desde Ventas." : g.pagado ? "\n\nFigura pago: acordate de devolverle la plata." : ""}\n\nQueda en «Entregados y cancelados» por si hay que volver atrás.`)) cambiar("cancelado", "Cancelado");
             }}>Cancelar guardado</button>
           </>
         ) : <button type="button" className={link} disabled={ocupado} onClick={() => cambiar("reabrir", "Volvió a «Para retirar»")}>Volver a guardar</button>}

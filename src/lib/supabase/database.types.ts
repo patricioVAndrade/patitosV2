@@ -243,7 +243,7 @@ export type Database = {
       guardados_resumen: { Args: Record<string, never>; Returns: { abiertos: number; hoy: number; vencidos: number } };
       guardados_de_producto: { Args: { p_producto: string }; Returns: number };
       guardar_guardado: { Args: { p: Json }; Returns: number };
-      cambiar_guardado: { Args: { p_id: number; p_accion: string; p_pagado?: boolean }; Returns: null };
+      cambiar_guardado: { Args: { p_id: number; p_accion: string; p_pagado?: boolean; p_fiado?: boolean }; Returns: null };
       guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
       resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
@@ -324,7 +324,7 @@ export type ResumenCartitas = {
 
 /** Artículos guardados para un cliente. `precio` es el del día en que se guardó; `precio_hoy`, el actual. */
 export type Guardado = {
-  id: number; nombre: string; telefono: string | null; nota: string | null; hasta: string | null; pagado: boolean;
+  id: number; nombre: string; telefono: string | null; nota: string | null; hasta: string | null; pagado: boolean; fiado: boolean; fotos: string[];
   estado: "guardado" | "entregado" | "cancelado"; creado: string; cerrado_en: string | null; quien: string | null; cerro: string | null;
   items: { id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number | null; cantidad: number; precio_hoy: number | null; ruta_thumb: string | null }[];
 };

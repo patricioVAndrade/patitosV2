@@ -172,7 +172,7 @@ async function storage(req, res, url) {
     if (!f || !fs.existsSync(f)) return json(res, 404, { error: "not_found" });
     return enviar(f);
   }
-  const objeto = url.pathname.match(/^\/storage\/v1\/object\/(productos|originales)\/(.+)$/);
+  const objeto = url.pathname.match(/^\/storage\/v1\/object\/(productos|originales|guardados)\/(.+)$/);
   if (objeto && req.method === "GET") {
     if (!(await esStaff(bearer(req)))) return json(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
     const f = archivo(objeto[1], objeto[2]);
@@ -196,7 +196,7 @@ async function storage(req, res, url) {
     fs.writeFileSync(f, subido.datos);
     return json(res, 200, { Key: `${objeto[1]}/${objeto[2]}`, Id: crypto.randomUUID() });
   }
-  const borrar = url.pathname.match(/^\/storage\/v1\/object\/(productos|originales)$/);
+  const borrar = url.pathname.match(/^\/storage\/v1\/object\/(productos|originales|guardados)$/);
   if (borrar && req.method === "DELETE") {
     if (!(await esStaff(bearer(req)))) return json(res, 403, { error: "Unauthorized" });
     const { prefixes = [] } = JSON.parse((await leer(req)).toString() || "{}");

@@ -49,6 +49,6 @@ export function textoAviso(g: Guardado, hoy = fechaLocal()): string {
   const cosas = g.items.map((i) => `• ${i.cantidad > 1 ? `${i.cantidad} × ` : ""}${i.nombre}`).join("\n");
   const cuando = plazo(g.hasta, hoy) === "hoy" ? "\nTe lo guardamos hasta hoy." : plazo(g.hasta, hoy) === "despues" ? `\nTe lo guardamos hasta el ${fechaCorta(g.hasta!)}.` : "";
   const total = totalGuardado(g);
-  const pago = g.pagado ? "\nYa está pago." : total > 0 && g.items.every((i) => i.precio !== null) ? `\nTotal: ${moneda(total)}.` : "";
+  const pago = g.fiado ? "" : g.pagado ? "\nYa está pago." : total > 0 && g.items.every((i) => i.precio !== null) ? `\nTotal: ${moneda(total)}.` : "";
   return `Hola ${g.nombre.split(" ")[0]}, te escribimos de Patito's Bebé. Tenemos guardado para vos:\n${cosas}${pago}${cuando}\n¡Te esperamos!`;
 }
