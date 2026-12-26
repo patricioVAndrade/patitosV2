@@ -7,6 +7,7 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { AvisoGuardado } from "@/componentes/panel/AvisoGuardado";
 import { Escaner } from "@/componentes/panel/Escaner";
 import { NoEncontrado } from "@/componentes/panel/Escanear";
+import { FacturaUltimaVenta, useArca } from "@/componentes/panel/FacturaVenta";
 import { ElegirPersona } from "@/componentes/panel/PersonasFiado";
 import { BuscarPorNombre, type Encontrado } from "@/componentes/panel/FichaPrecio";
 import { mensajeError } from "@/lib/errores";
@@ -58,6 +59,8 @@ export default function PaginaCobrar() {
   const [devolver, setDevolver] = useState(true);
   const [hoja, setHoja] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [vendida, setVendida] = useState<{ id: number; total: number } | null>(null); // la última, por si pide factura
+  const arca = useArca();
   const [varios, setVarios] = useState<{ monto: string; texto: string } | null>(null);
   const [porNombre, setPorNombre] = useState(false);
 
@@ -129,6 +132,7 @@ export default function PaginaCobrar() {
     setHoja(false);
     await cerrarGuardados(!soloGift && forma === "fiado");
     setUltimo(null);
+    setVendida({ id: data.id, total: data.total });
     avisar(`Venta guardada ✔ ${moneda(data.total)} · ${como}${data.vuelto > 0 ? ` · devolver ${moneda(data.vuelto)}` : ""}`);
   }
 
@@ -213,6 +217,13 @@ export default function PaginaCobrar() {
             </div>
             {porNombre && <BuscarPorNombre alElegir={(sku) => leer(sku)} />}
           </div>
+
+          {vendida && items.length === 0 && arca && (
+            <section className="tarjeta p-3" aria-label="Última venta">
+              <p className="text-sm">Última venta: <strong>{moneda(vendida.total)}</strong>. ¿Pidió factura?</p>
+              <FacturaUltimaVenta key={vendida.id} venta={vendida} arca={arca} />
+            </section>
+          )}
 
           {ultimo?.encontrado ? (
             <>
