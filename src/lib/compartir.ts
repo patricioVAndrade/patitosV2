@@ -7,6 +7,19 @@ export const sitioCorto = (sitioUrl: string) => sitioUrl.replace(/^https?:\/\/(w
 /** Link corto para imprimir en la imagen: "patitosbebe.com.ar/p/PB-000123" (lleva igual al artículo). */
 export const linkCorto = (sitioUrl: string, sku: string) => `${sitioCorto(sitioUrl)}/p/${sku}`;
 
+/** Link completo y sin el nombre, para los mensajes que llegan al local: se toca y abre el artículo. */
+export const linkMensaje = (sitioUrl: string, sku: string) => `${sitioUrl}/p/${encodeURIComponent(sku)}`;
+
+/** Lo que manda el cliente al consultar por un artículo: nombre como está cargado, código y link. */
+export function mensajeArticulo(p: { nombre: string; sku: string; disponibilidad: string; en_oferta: boolean }, sitioUrl: string): string {
+  const texto = p.disponibilidad === "agotado"
+    ? `Hola! ¿Les va a volver a entrar ${p.nombre}? (Cód: ${p.sku})`
+    : p.en_oferta
+      ? `Hola! Me interesa la OFERTA de: ${p.nombre} (Cód: ${p.sku})`
+      : `Hola! Quisiera consultar por: ${p.nombre} (Cód: ${p.sku})`;
+  return `${texto}\n${linkMensaje(sitioUrl, p.sku)}`;
+}
+
 /** Texto que acompaña la imagen o el link. */
 export const textoCompartir = (nombre: string, link: string) => `${nombre}\n${link}`;
 

@@ -60,7 +60,7 @@ test.describe("Navidad", () => {
     const wa = decodeURIComponent((await page.getByRole("link", { name: "¿Lo tienen?" }).getAttribute("href")) ?? "");
     expect(wa).toContain("cartita para Papá Noel de Tomi");
     expect(wa).toContain(deseo);
-    expect(wa).toMatch(/Cód: PB-\d+/);
+    expect(wa).toMatch(/Cód: PB-\d+\)\nhttps?:\/\/\S+\/p\/PB-\d+/);
   });
 
   test("el panel muestra lo que piden y no está en la web", async ({ page }) => {

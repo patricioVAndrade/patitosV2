@@ -125,7 +125,7 @@ La app también corre sin cambios en cualquier servidor Node, con el `Dockerfile
   - **Verificar Repetidos**: pares para revisar; *Dejar este* une los dos (códigos, fotos, datos) y el link del otro redirige.
   - **Ajuste de Precios**: aumentos o rebajas en % por marca, proveedor o categoría, con vista previa, redondeo, opción de costo y *Deshacer*.
 
-En la web, los clientes tienen además: búsqueda que perdona errores ("pelpta" → pelota), páginas por marca (`/m/duravit`) y **Armá tu consulta** (juntan varios artículos y mandan un solo WhatsApp).
+En la web, los clientes tienen además: búsqueda que perdona errores ("pelpta" → pelota), páginas por marca (`/m/duravit`) y **Armá tu consulta** (juntan varios artículos y mandan un solo WhatsApp). Los mensajes de consulta llevan el nombre, el código y el link de cada artículo, para abrirlo desde el chat.
 
 ## Desarrollo
 
