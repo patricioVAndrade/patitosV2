@@ -101,6 +101,9 @@ jobs:
           export NEXT_PUBLIC_SITIO_URL=http://localhost:3000
           export NEXT_PUBLIC_ADMIN_URL=http://admin.localhost:3000
           npm run build
+          # ARCA simulado (e2e/arca-falso.mjs), con un certificado inventado
+          export ARCA_SIMULADO_URL=http://127.0.0.1:3002
+          export ARCA_CERTIFICADO_PRUEBA="$(cat e2e/.tmp/arca/cert.pem)" ARCA_CLAVE_PRIVADA="$(cat e2e/.tmp/arca/clave.pem)"
           (npm start > e2e/.tmp/next.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS http://localhost:3000/ >/dev/null && break; sleep 1; done
       - run: npx playwright install --with-deps chromium

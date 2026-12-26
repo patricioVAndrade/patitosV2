@@ -11,7 +11,9 @@ import { moneda } from "@/lib/formato";
 import { giftLinda } from "@/lib/giftcards/codigo";
 import { hoyArgentina } from "@/lib/temporada";
 import { descargarExcel, FORMATO_PESOS } from "@/lib/excel";
-import type { VentaDelDia, VentasPeriodo } from "@/lib/supabase/database.types";
+import { FacturaVenta, useArca } from "@/componentes/panel/FacturaVenta";
+import { nombreComprobante, numeroComprobante } from "@/lib/arca/comun";
+import type { Comprobante, VentaDelDia, VentasPeriodo } from "@/lib/supabase/database.types";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ZONA });
@@ -70,6 +72,20 @@ export default function PaginaVentas() {
     if (error) throw error;
     return data;
   }, [desde, hasta]);
+  // las facturas de esas ventas, aparte: si fallan, las ventas se ven igual
+  const arca = useArca();
+  const { datos: comprobantes, recargar: recargarFacturas } = useCargar(async (): Promise<Comprobante[]> => {
+    const ids = datos?.ventas.map((v) => v.id) ?? [];
+    if (!ids.length) return [];
+    const { data, error } = await supabase.from("comprobantes").select("*").gte("venta_id", Math.min(...ids)).lte("venta_id", Math.max(...ids)).order("id");
+    if (error) throw error;
+    return data;
+  }, [datos]);
+  const facturasDe = (id: number) => comprobantes?.filter((c) => c.venta_id === id) ?? [];
+  const resumenFacturas = (id: number) => {
+    const cs = facturasDe(id).filter((c) => c.estado !== "rechazada" && !c.anulada && c.tipo === 11);
+    return cs.map((c) => `${c.estado === "emitida" ? "Factura C" : "Factura sin terminar"}${c.ambiente === "prueba" ? " (prueba)" : ""}`).join(" · ");
+  };
 
   async function anular(id: number, total: number) {
     if (!await confirmar(`¿Anular esta venta de ${moneda(total)}?\n\nQueda en la lista tachada y no suma en el total. Si fue fiado, sale de la cuenta; si usó una gift card, vuelve a valer.`)) return;
@@ -106,9 +122,10 @@ export default function PaginaVentas() {
           columnas: [{ titulo: "Fecha", ancho: 12 }, { titulo: "Hora", ancho: 8 }, { titulo: "Forma de pago", ancho: 20 }, { titulo: "Cuotas", ancho: 8 },
             { titulo: "Recargo %", ancho: 10 }, { titulo: "De lista", ancho: 14, formato: FORMATO_PESOS }, { titulo: "Total", ancho: 14, formato: FORMATO_PESOS },
             { titulo: "Cobró", ancho: 18 }, { titulo: "Estado", ancho: 10 }, { titulo: "Fiado a", ancho: 20 }, { titulo: "Gift card", ancho: 14 }, { titulo: "Pagó la gift card", ancho: 16, formato: FORMATO_PESOS },
-            { titulo: "Devuelto", ancho: 12, formato: FORMATO_PESOS }, { titulo: "Artículos", ancho: 60 }],
+            { titulo: "Devuelto", ancho: 12, formato: FORMATO_PESOS }, { titulo: "Factura", ancho: 34 }, { titulo: "Artículos", ancho: 60 }],
           filas: d.ventas.map((v) => [fechaLarga(v.fecha), hora(v.fecha), v.forma_pago, v.cuotas, v.recargo, v.subtotal, v.total, v.quien ?? null,
-            v.anulada ? "ANULADA" : "OK", v.persona, v.gift_card && giftLinda(v.gift_card), v.gift_monto || null, v.gift_vuelto || null, v.items.map((i) => `${i.cantidad} × ${i.nombre}`).join(", ")]),
+            v.anulada ? "ANULADA" : "OK", v.persona, v.gift_card && giftLinda(v.gift_card), v.gift_monto || null, v.gift_vuelto || null,
+            facturasDe(v.id).filter((c) => c.estado === "emitida" && c.ambiente === "real").map((c) => `${nombreComprobante(c.tipo)} ${numeroComprobante(c.punto_venta, c.numero!)}`).join(", ") || null, v.items.map((i) => `${i.cantidad} × ${i.nombre}`).join(", ")]),
         },
         {
           nombre: "Detalle",
@@ -226,7 +243,7 @@ export default function PaginaVentas() {
                       <span className="w-12 shrink-0 text-sm tabular-nums text-suave">{unDia ? hora(v.fecha) : <>{fechaCorta(v.fecha)}<br />{hora(v.fecha)}</>}</span>
                       <span className="min-w-0 flex-1 text-sm">
                         <span className="block truncate">{v.items.map((i) => (i.cantidad > 1 ? `${i.cantidad}× ` : "") + i.nombre).join(", ")}</span>
-                        <span className="block text-xs text-suave">{comoPago(v)}{v.quien ? ` · ${v.quien}` : ""}{v.anulada ? " · ANULADA" : ""}</span>
+                        <span className="block text-xs text-suave">{comoPago(v)}{v.quien ? ` · ${v.quien}` : ""}{v.anulada ? " · ANULADA" : ""}{resumenFacturas(v.id) && ` · ${resumenFacturas(v.id)}`}</span>
                       </span>
                       <span className={`shrink-0 font-semibold tabular-nums ${v.anulada ? "line-through" : ""}`}>{moneda(v.total)}</span>
                     </summary>
@@ -243,6 +260,7 @@ export default function PaginaVentas() {
                         <span>De lista {moneda(v.subtotal)}{v.recargo ? ` · +${v.recargo}%` : ""}{v.cuotas > 1 ? ` · ${v.cuotas} cuotas` : ""}</span>
                       </p>
                       {v.gift_card && <p className="text-suave">Gift card {giftLinda(v.gift_card)}: pagó {moneda(v.gift_monto)}{v.gift_vuelto ? ` y se devolvió ${moneda(v.gift_vuelto)}` : ""}</p>}
+                      <FacturaVenta venta={v} arca={arca} comprobantes={facturasDe(v.id)} alCambiar={recargarFacturas} />
                       {!v.anulada && <button className="btn-claro mt-2 w-full text-red-700" onClick={() => anular(v.id, v.total)}>Anular esta venta</button>}
                     </div>
                   </details>

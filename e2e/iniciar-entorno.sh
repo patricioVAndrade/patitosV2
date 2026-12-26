@@ -23,6 +23,8 @@ CONF
 echo $! > e2e/.tmp/postgrest.pid
 DB_URL="$DB_URL" JWT_SECRET="$JWT_SECRET" node e2e/supabase-falso.mjs > e2e/.tmp/supabase-falso.log 2>&1 &
 echo $! > e2e/.tmp/supabase-falso.pid
+node e2e/arca-falso.mjs > e2e/.tmp/arca-falso.log 2>&1 &   # la app lo usa con ARCA_SIMULADO_URL=http://127.0.0.1:3002
+echo $! > e2e/.tmp/arca-falso.pid
 listo=0
 for i in $(seq 1 60); do
   if curl -fsS http://127.0.0.1:3001/ >/dev/null 2>&1 && grep -q ANON_KEY e2e/.tmp/supabase-falso.log; then listo=1; break; fi

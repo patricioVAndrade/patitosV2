@@ -172,6 +172,9 @@ export type Database = {
       historial: Tabla<Historial, "usuario" | "tabla" | "accion">;
       historial_precios: Tabla<HistorialPrecio, "producto_id">;
       productos_privado: Tabla<ProductoPrivado, "producto_id">;
+      comprobantes: Tabla<Comprobante, "venta_id">;
+      ventas: Tabla<{ id: number; fecha: string; forma_pago: string; total: number; anulada: boolean }, "forma_pago">;
+      venta_items: Tabla<{ id: number; venta_id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number; cantidad: number }, "venta_id">;
       config: Tabla<{ clave: string; valor: Json; descripcion: string | null }, "clave" | "valor">;
       ajustes_precio: Tabla<AjustePrecio, "descripcion" | "criterio" | "porcentaje">;
       formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
@@ -190,6 +193,13 @@ export type Database = {
     Functions: {
       guardar_producto: { Args: { datos: Json }; Returns: { id: string; sku: string; fotos_quitadas: string[] } };
       es_staff: { Args: Record<string, never>; Returns: boolean };
+      es_admin: { Args: Record<string, never>; Returns: boolean };
+      comprobante_iniciar: { Args: { p: Json }; Returns: Comprobante & { asociado: { tipo: number; punto_venta: number; numero: number; fecha: string } | null } };
+      comprobante_numerar: { Args: { p_id: number; p_numero: number }; Returns: null };
+      comprobante_emitido: { Args: { p_id: number; p_numero: number; p_fecha: string; p_cae: string; p_cae_vence: string }; Returns: Comprobante };
+      comprobante_fallo: { Args: { p_id: number; p_error: string; p_rechazado: boolean }; Returns: null };
+      arca_ticket: { Args: { p_ambiente: string }; Returns: string | null };
+      arca_guardar_ticket: { Args: { p_ambiente: string; p_cifrado: string; p_vence: string }; Returns: null };
       fotos_sin_marca: { Args: { p_limite?: number }; Returns: { total: number; rutas: string[] } };
       marcar_foto: { Args: { p_ruta: string }; Returns: number };
       unir_marcas: { Args: { p_destino: number; p_origenes: number[] }; Returns: number };
@@ -353,6 +363,18 @@ export type ConsultaMostrador =
       disponibilidad: Disponibilidad; estado: string; ruta_thumb: string | null; ruta_full: string | null;
     };
 
+/** Quien factura (config.arca). Salen impresos en la factura. */
+export type ConfigArca = {
+  ambiente: "prueba" | "real"; cuit: string; razon_social: string; domicilio: string; punto_venta: number;
+  condicion: string; ingresos_brutos: string; inicio: string;
+};
+/** Factura C (tipo 11) o nota de crédito C (13) pedida a ARCA. */
+export type Comprobante = {
+  id: number; venta_id: number; ambiente: "prueba" | "real"; cuit: string; punto_venta: number; tipo: number; asociado_id: number | null;
+  numero: number | null; fecha: string | null; importe: number; doc_tipo: number; doc_nro: string; condicion_iva: number; nombre: string | null;
+  emisor: ConfigArca; estado: "pendiente" | "emitida" | "rechazada"; anulada: boolean; cae: string | null; cae_vence: string | null;
+  error: string | null; en_curso: string | null; creado: string;
+};
 export type VentaDelDia = {
   id: number; fecha: string; forma_pago: string; recargo: number; cuotas: number; subtotal: number; total: number;
   anulada: boolean; quien: string | null;

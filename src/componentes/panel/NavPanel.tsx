@@ -27,6 +27,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/visitas", texto: "Visitas a la web", Icono: IconoVerificar, detalle: "Cuánta gente hay ahora en la página y qué mira" },
     { href: "/panel/ventas", texto: "Ventas", Icono: IconoVentas, detalle: "Lo cobrado por día o por fechas, con descarga en Excel" },
     { href: "/panel/formas-pago", texto: "Formas de pago", Icono: IconoTarjeta, detalle: "Recargo con tarjeta y cuotas" },
+    ...(puede.administrarUsuarios(perfil.rol) ? [{ href: "/panel/arca", texto: "Facturación ARCA", Icono: IconoFactura, detalle: "Los datos para hacer factura C y la conexión con ARCA" }] : []),
     { href: "/panel/web", texto: "Ajustes Navidad", Icono: IconoEstrella, detalle: "Decoración navideña y aviso de horarios" },
     { href: "/panel/cartitas", texto: "Cartas Papá Noel", Icono: IconoCarta, detalle: "Lo que piden en las cartitas, con descarga en Excel" },
     { href: "/panel/marca-agua", texto: "Marca de agua", Icono: IconoFotos, detalle: "El logo en las fotos de la página" },

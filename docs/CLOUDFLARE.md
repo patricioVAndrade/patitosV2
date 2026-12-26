@@ -40,6 +40,26 @@ Para que `/panel/mercado-pago` muestre lo que entra, hace falta el *Access Token
 
 El sistema solo consulta, pero esa clave permite más que consultar: no va en el código, en GitHub ni por chat. Si se filtra, se renueva desde *Tus integraciones* y se vuelve a cargar.
 
+## Factura C por ARCA (opcional)
+
+El sistema entra a ARCA con un **certificado** y su **clave privada**. La clave fiscal no se carga en ningún lado.
+
+1. En el panel, *Más → Facturación ARCA* (solo admin): completar quién factura, dejar **De prueba** y guardar. Con *Crear el pedido y la clave privada* se descargan `patitos-arca.csr` y `patitos-arca.key`; se arman en el navegador y la clave no se manda a ningún lado.
+2. **Certificado de prueba**: en ARCA, servicio *WSASS*, crear un certificado con el texto del `.csr` y autorizarlo para `wsfe`.
+3. **Certificado real**: en ARCA, *Administración de Certificados Digitales → Agregar alias*, subir el `.csr` y descargar el certificado. Después, en *Administrador de Relaciones → Nueva relación*, vincular el servicio web de facturación electrónica con ese alias. También hace falta un **punto de venta nuevo** para web services (no sirve el de «Comprobantes en línea»).
+4. En Cloudflare: *Workers y Pages → el Worker del sitio → Configuración → Variables y secretos*, tipo **Secreto**, pegando el texto completo de cada archivo:
+
+| Secreto | Qué es |
+|---|---|
+| `ARCA_CLAVE_PRIVADA` | el `.key` (la misma para prueba y real) |
+| `ARCA_CERTIFICADO_PRUEBA` | el certificado de WSASS |
+| `ARCA_CERTIFICADO` | el certificado real |
+| `ARCA_CLAVE_PRIVADA_PRUEBA` | solo si el de prueba se pidió con otra clave |
+
+5. *Probar conexión* en la misma pantalla. Cuando las de prueba anden, pasar a **Reales**.
+
+El certificado vence (la pantalla dice cuándo): se renueva repitiendo los pasos. Si la clave se filtra, se da de baja el certificado en ARCA y se hace otro. `ARCA_SIMULADO_URL` es solo para las pruebas automáticas: no cargarla en Cloudflare.
+
 ## Capa extra: Cloudflare Access sobre el panel (gratis hasta 50 personas)
 
 Con esto, quien no esté en tu lista **ni siquiera ve la pantalla de ingreso** de `admin.patitosbebe.com.ar`: Cloudflare lo frena antes de llegar a la app.
