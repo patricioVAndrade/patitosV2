@@ -53,7 +53,10 @@ test.describe("Catálogo: novedades", () => {
     await page.getByRole("button", { name: "Ver y enviar" }).click();
     const href = decodeURIComponent((await page.getByRole("link", { name: "Enviar por WhatsApp" }).getAttribute("href")) ?? "");
     expect(href).toContain("wa.me/5493582405970");
-    for (const sku of skus) expect(href).toContain(`Cód: ${sku}`);
+    for (const sku of skus) {
+      expect(href).toContain(`Cód: ${sku}`);
+      expect(href).toContain(`/p/${sku}`);   // el link para abrirlo desde el chat
+    }
     await page.getByRole("button", { name: "Vaciar la lista" }).click();
     await expect(page.getByText(/Tu consulta:/)).toHaveCount(0);
   });

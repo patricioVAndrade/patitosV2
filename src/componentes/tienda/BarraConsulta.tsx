@@ -3,6 +3,7 @@ import Link from "@/componentes/tienda/Enlace";
 import { useEffect, useRef } from "react";
 import { consulta, mensajeConsulta, useConsulta } from "@/lib/tienda/consulta";
 import { linkWhatsApp, nombreVisible, urlFoto } from "@/lib/formato";
+import { env } from "@/lib/env";
 import { negocio } from "@/lib/negocio";
 import { IconoCerrar, IconoWhatsApp } from "@/componentes/ui/Iconos";
 
@@ -19,7 +20,7 @@ export function BarraConsulta() {
   useEffect(() => { if (n === 0) dialogo.current?.close(); }, [n]);
 
   if (n === 0) return null;
-  const enlace = linkWhatsApp(negocio.whatsapp, mensajeConsulta(lista));
+  const enlace = linkWhatsApp(negocio.whatsapp, mensajeConsulta(lista, env.sitioUrl));
 
   return (
     <>

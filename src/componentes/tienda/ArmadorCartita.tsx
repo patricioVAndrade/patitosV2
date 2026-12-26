@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { linkWhatsApp, nombreVisible, urlFoto } from "@/lib/formato";
+import { env } from "@/lib/env";
 import { negocio } from "@/lib/negocio";
 import { generarCartita, type Deseo } from "@/lib/imagenCartita";
-import { compartirNativo, puedeCompartirArchivo } from "@/lib/compartir";
+import { compartirNativo, linkMensaje, puedeCompartirArchivo } from "@/lib/compartir";
 import { IconoBuscar, IconoCerrar, IconoCompartir, IconoDescargar, IconoWhatsApp } from "@/componentes/ui/Iconos";
 import type { ItemCatalogo } from "@/lib/supabase/database.types";
 
@@ -64,7 +65,7 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
 
   const archivo = imagen ? new File([imagen.blob], `cartita-papa-noel${nombre.trim() ? `-${nombre.trim().toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, "-")}` : ""}.jpg`, { type: "image/jpeg" }) : null;
   const mensaje = `Hola! Armé la cartita para Papá Noel${nombre.trim() ? ` de ${nombre.trim()}` : ""}${edadNum !== null ? ` (${edadNum} ${edadNum === 1 ? "año" : "años"})` : ""}. Pide:\n${deseos
-    .map((d) => `• ${d.nombre}${d.sku ? ` (Cód: ${d.sku})` : ""}`).join("\n")}\n¿Lo tienen?`;
+    .map((d) => `• ${d.nombre}${d.sku ? ` (Cód: ${d.sku})\n${linkMensaje(env.sitioUrl, d.sku)}` : ""}`).join("\n")}\n¿Lo tienen?`;
 
   return (
     <div className="mt-6 space-y-5">

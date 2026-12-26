@@ -2,6 +2,7 @@
 // "Armá tu consulta": la lista vive solo en el navegador del cliente (no se guarda nada en el
 // servidor ni datos personales). Se comparte entre pestañas con el evento "storage".
 import { useSyncExternalStore } from "react";
+import { linkMensaje } from "@/lib/compartir";
 
 export type ItemConsulta = { sku: string; nombre: string; slug: string; ruta_thumb: string | null; agotado: boolean; marca?: string | null };
 
@@ -49,8 +50,8 @@ export const consulta = {
   vaciar() { guardar([]); },
 };
 
-/** Un solo mensaje con todos los artículos (nombre tal como está cargado + código, para encontrarlos rápido). */
-export function mensajeConsulta(lista: ItemConsulta[]): string {
-  const lineas = lista.map((i, n) => `${n + 1}. ${i.nombre} (Cód: ${i.sku})${i.agotado ? " — figura agotado, ¿vuelve a entrar?" : ""}`);
+/** Un solo mensaje con todos los artículos (nombre tal como está cargado + código + link, para abrirlos rápido). */
+export function mensajeConsulta(lista: ItemConsulta[], sitioUrl: string): string {
+  const lineas = lista.map((i, n) => `${n + 1}. ${i.nombre} (Cód: ${i.sku})${i.agotado ? " — figura agotado, ¿vuelve a entrar?" : ""}\n${linkMensaje(sitioUrl, i.sku)}`);
   return `Hola! Quisiera consultar por estos artículos:\n${lineas.join("\n")}`;
 }
