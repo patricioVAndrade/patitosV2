@@ -15,9 +15,10 @@ async function entrarComoAdmin(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
-/** Link de un artículo con foto de la tienda */
+/** Link de un artículo con foto de la tienda. Se busca por nombre: en la categoría sin filtrar quedaba en el
+ *  último lugar de la primera página, y con un artículo nuevo más (un reintento de otra prueba) pasaba a la segunda. */
 async function unArticuloConFoto(page: Page): Promise<string> {
-  await page.goto("/c/jugueteria");
+  await page.goto("/c/jugueteria?q=pelota+de+futbol");
   const tarjeta = page.locator("article").filter({ has: page.locator('img[src*="/storage/"]') }).first();
   return (await tarjeta.locator("a").first().getAttribute("href"))!;
 }
