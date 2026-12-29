@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { codigoConProveedor, codigoSinProveedor } from "@/lib/codigoProveedor";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { traerFotos } from "@/componentes/panel/CoronelFactura";
 import { mensajeError } from "@/lib/errores";
@@ -50,7 +51,7 @@ export function FotosDyg() {
       type Crudo = { id: string; sku: string; nombre: string; imagenes: { id: string }[]; codigos: { codigo: string; tipo: string }[] };
       const sinFoto: Nuestro[] = ((data ?? []) as unknown as Crudo[])
         .filter((p) => !p.imagenes.length)
-        .map((p) => ({ id: p.id, sku: p.sku, nombre: p.nombre, codigos: p.codigos.map((c) => c.codigo), codigoDyg: p.codigos.find((c) => c.tipo === "proveedor")?.codigo ?? null }));
+        .map((p) => ({ id: p.id, sku: p.sku, nombre: p.nombre, codigos: p.codigos.map((c) => codigoSinProveedor(dyg.nombre, c.codigo)), codigoDyg: codigoSinProveedor(dyg.nombre, (p.codigos.find((c) => c.codigo.startsWith(codigoConProveedor(dyg.nombre, ""))) ?? p.codigos.find((c) => c.tipo === "proveedor"))?.codigo ?? "") || null }));
       if (!sinFoto.length) { setFilas([]); setSinNada([]); return; }
 
       // 1) por su código

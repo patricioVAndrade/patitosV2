@@ -310,6 +310,8 @@ export type ItemFacturaExiste = {
 export type ItemFacturaNuevo = {
   codigo: string; estado: "nuevo" | "parecido"; parecidos: (FichaCorta & { parecido: number })[];
   en_lista: boolean; categoria_id: number; marca_id: number | null; precio_sugerido: number | null;
+  /** (de analizarConProveedor) el código es de un artículo de otro proveedor: hay que elegir si es el mismo */
+  de_otro_proveedor?: { producto_id: string; proveedor: string };
 };
 export type ItemFactura = ItemFacturaExiste | ItemFacturaNuevo;
 export type AnalisisFactura = {
