@@ -99,9 +99,12 @@ export const cuenta = {
  * Los lectores USB / inalámbricos «escriben» el código muy rápido y terminan con Enter, como un
  * teclado. Esto los escucha en toda la pantalla, así no hace falta tocar nada antes de escanear.
  * Si el cursor quedó en otro campo (ej. «buscar por nombre»), se nota que fue el lector por la
- * velocidad: se borra lo que escribió ahí y se lee igual. El campo propio del código
+ * velocidad: el campo vuelve a como estaba y se lee igual. El campo propio del código
  * (data-lector="propio") se maneja solo con su formulario.
  */
+const esCampo = (t: HTMLElement | null): t is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+  t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+
 export function useLectorTeclado(alLeer: (codigo: string) => void) {
   const callback = useRef(alLeer);
   useEffect(() => { callback.current = alLeer; });
@@ -109,6 +112,7 @@ export function useLectorTeclado(alLeer: (codigo: string) => void) {
     let buffer = "";
     let inicio = 0;
     let ultimo = 0;
+    let antes = ""; // lo que tenía el campo cuando empezó a escribir el lector
     const alTeclear = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t?.dataset?.lector === "propio") return;
@@ -122,16 +126,16 @@ export function useLectorTeclado(alLeer: (codigo: string) => void) {
         const rapido = buffer.length > 1 && (ahora - inicio) / (buffer.length) < 35;
         if (buffer.length >= 4 && (!enCampo || (buffer.length >= 6 && rapido))) {
           e.preventDefault();
-          if (enCampo && t instanceof HTMLInputElement && t.value.endsWith(buffer)) {
-            const valor = t.value.slice(0, -buffer.length);
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(t, valor);
-            t.dispatchEvent(new Event("input", { bubbles: true }));
+          if (esCampo(t) && t.value !== antes) {
+            // por el setter del navegador, para que React se entere del cambio
+            Object.getOwnPropertyDescriptor(Object.getPrototypeOf(t), "value")?.set?.call(t, antes);
+            t.dispatchEvent(new Event(t instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
           }
           callback.current(buffer);
         }
         buffer = "";
       } else if (e.key.length === 1) {
-        if (!buffer) inicio = ahora;
+        if (!buffer) { inicio = ahora; antes = esCampo(t) ? t.value : ""; }
         buffer += e.key;
       }
     };

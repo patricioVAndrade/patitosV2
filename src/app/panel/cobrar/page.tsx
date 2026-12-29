@@ -10,7 +10,8 @@ import { NoEncontrado } from "@/componentes/panel/Escanear";
 import { ElegirPersona } from "@/componentes/panel/PersonasFiado";
 import { BuscarPorNombre, type Encontrado } from "@/componentes/panel/FichaPrecio";
 import { mensajeError } from "@/lib/errores";
-import { esCodigoDeBarras, moneda, urlFoto } from "@/lib/formato";
+import { asignarCodigo } from "@/lib/codigos";
+import { moneda, urlFoto } from "@/lib/formato";
 import { guardadosEnCuenta } from "@/lib/mostrador";
 import { conRecargo, cuenta, pitido, subtotal, useCuenta, useLectorTeclado, valorCuota, type FormaPago, type ItemCuenta } from "@/lib/mostrador";
 import { IconoCerrar, IconoEscanear } from "@/componentes/ui/Iconos";
@@ -223,8 +224,8 @@ export default function PaginaCobrar() {
             <NoEncontrado
               codigo={ultimo.codigo}
               alAsignar={async (id) => {
-                const { error } = await supabase.from("codigos").insert({ codigo: ultimo.codigo, producto_id: id, tipo: esCodigoDeBarras(ultimo.codigo) ? "barras" : "legado" });
-                if (error) return avisar(mensajeError(error), "error");
+                const error = await asignarCodigo(supabase, ultimo.codigo, id);
+                if (error) return avisar(error, "error");
                 avisar("Código asignado ✔ La próxima vez lo encuentra directo.");
                 leer(ultimo.codigo);
               }}

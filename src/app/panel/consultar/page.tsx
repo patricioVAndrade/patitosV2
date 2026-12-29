@@ -8,7 +8,7 @@ import { NoEncontrado } from "@/componentes/panel/Escanear";
 import { CamaraContinua, type Lado } from "@/componentes/panel/CamaraContinua";
 import { BuscarPorNombre, FichaPrecio } from "@/componentes/panel/FichaPrecio";
 import { mensajeError } from "@/lib/errores";
-import { esCodigoDeBarras } from "@/lib/formato";
+import { asignarCodigo } from "@/lib/codigos";
 import { cuenta, pitido, useLectorTeclado, type FormaPago } from "@/lib/mostrador";
 import type { ConsultaMostrador } from "@/lib/supabase/database.types";
 
@@ -128,8 +128,8 @@ export default function PaginaConsultar() {
             <NoEncontrado
               codigo={ultimo.codigo}
               alAsignar={async (id) => {
-                const { error } = await supabase.from("codigos").insert({ codigo: ultimo.codigo, producto_id: id, tipo: esCodigoDeBarras(ultimo.codigo) ? "barras" : "legado" });
-                if (error) return avisar(mensajeError(error), "error");
+                const error = await asignarCodigo(supabase, ultimo.codigo, id);
+                if (error) return avisar(error, "error");
                 avisar("Código asignado ✔ La próxima vez lo encuentra directo.");
                 recargarFaltan();
                 leer(ultimo.codigo);

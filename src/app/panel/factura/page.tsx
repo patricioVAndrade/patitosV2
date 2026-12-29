@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { duenosDeCodigos, type DuenoCodigo } from "@/lib/codigos";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
 import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
@@ -273,6 +274,22 @@ export default function PaginaFactura() {
     setLectura((l) => l && { ...l, marcasWeb: { ...l.marcasWeb, [clave]: { ...l.marcasWeb[clave]!, usar } } });
   }
 
+  // Códigos de barras de la factura (y de la web del proveedor) que ya son de algún artículo nuestro
+  const [duenos, setDuenos] = useState<Map<string, DuenoCodigo>>(new Map());
+  const barrasLeidas = lectura ? [...new Set([...lectura.nuevas, ...lectura.existentes].flatMap((f) => barrasDe(lectura, f.art.codigo)))].sort().join(",") : "";
+  useEffect(() => {
+    if (!barrasLeidas) return;
+    let vigente = true;
+    // con espera: lo de la web va llegando de a un artículo
+    const t = setTimeout(() => {
+      duenosDeCodigos(supabase, barrasLeidas.split(",")).then((d) => { if (vigente) setDuenos(d); }).catch(() => undefined);
+    }, 300);
+    return () => { vigente = false; clearTimeout(t); };
+  }, [supabase, barrasLeidas]);
+  /** Los códigos de barras de un renglón que ya son de otro artículo (`propio`: al que se le va a sumar, si hay). */
+  const ajenos = (codigo: string, propio: string | null) => (lectura ? barrasDe(lectura, codigo) : [])
+    .flatMap((c) => { const d = duenos.get(c); return d && d.id !== propio ? [{ codigo: c, dueno: d }] : []; });
+
   const resumen = useMemo(() => {
     const n = lectura?.nuevas ?? [];
     const crear = n.filter((f) => f.decision === "crear");
@@ -280,9 +297,13 @@ export default function PaginaFactura() {
     const costos = (lectura?.existentes ?? []).filter((f) => f.actualizar);
     const invalidos = crear.filter((f) => f.nombre.trim().length < 2 || f.nombre.trim().length > 200 || (f.precio.trim() !== "" && !(Number(numero(f.precio)) >= 0)));
     // los que ya estaban y la factura trae su código de barras (se guarda si todavía no lo tienen)
-    const conBarras = (lectura?.existentes ?? []).filter((f) => lectura?.barras[f.art.codigo]);
+    const conBarras = (lectura?.existentes ?? []).filter((f) => {
+      const c = lectura?.barras[f.art.codigo];
+      const d = c ? duenos.get(c) : undefined;
+      return c && (!d || d.id === f.item.producto.id);
+    });
     return { crear, vincular, costos, conBarras, invalidos, sinDecidir: n.filter((f) => f.item.estado === "parecido" && f.decision === "saltar").length };
-  }, [lectura]);
+  }, [lectura, duenos]);
 
   async function cargar() {
     if (!lectura) return;
@@ -327,18 +348,23 @@ export default function PaginaFactura() {
       const m = marcaWeb({ estado: "ok", a });
       return m.tipo === "marca" ? m.id : m.tipo === "preguntar" ? marcaDe(m.clave) : null;
     };
+    // Un código de barras que ya es de otro artículo no se manda (también si está con o sin el 0 adelante)
+    const libre = (codigo: string | undefined, id: string | null) => {
+      const d = codigo ? duenos.get(codigo) : undefined;
+      return codigo && (!d || d.id === id) ? codigo : null;
+    };
     const { data, error } = await supabase.rpc("cargar_factura", {
       p_datos: {
         proveedor_id: lectura.analisis.proveedor_id, numero: lectura.factura.numero,
         renglones: lectura.factura.renglones.length, total: lectura.factura.control.totalLeido,
         crear: crear.map((f) => ({
           codigo: f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id ?? marcaDe(f.marcaWeb),
-          costo: costoDe(lectura, f.art), precio: numero(f.precio), barras: lectura.barras[f.art.codigo] ?? null,
+          costo: costoDe(lectura, f.art), precio: numero(f.precio), barras: libre(lectura.barras[f.art.codigo], null),
         })),
         // los códigos de barras que traía la factura, para los que ya estaban cargados
         barras: [
-          ...lectura.existentes.map((f) => ({ producto_id: f.item.producto.id, codigo: lectura.barras[f.art.codigo] })),
-          ...vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: lectura.barras[f.art.codigo] })),
+          ...lectura.existentes.map((f) => ({ producto_id: f.item.producto.id, codigo: libre(lectura.barras[f.art.codigo], f.item.producto.id) })),
+          ...vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: libre(lectura.barras[f.art.codigo], (f.decision as { vincular: string }).vincular) })),
         ].filter((b) => b.codigo),
         vincular: vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: f.art.codigo, costo: costoDe(lectura, f.art) })),
         costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: costoDe(lectura, f.art), precio: tambienPrecio ? (lectura.sugeridos[f.art.codigo] ?? f.item.precio_sugerido) : null })),
@@ -382,13 +408,13 @@ export default function PaginaFactura() {
         const r = await supabase.rpc("vincular_proveedor", {
           p_proveedor: lectura.analisis.proveedor_id!,
           p_items: conWeb.map((x) => ({
-            producto_id: x.id, codigo: x.a.codigo, barras: x.a.barras, modelos: x.a.modelos.map((m) => m.nombre),
+            producto_id: x.id, codigo: x.a.codigo, barras: x.a.barras.filter((b) => libre(b, x.id)), modelos: x.a.modelos.map((m) => m.nombre),
             // la marca: a los que no tienen; a los que tienen otra, sólo si se eligió «Usar la de Coronel»
             marca_id: marcaDeArticulo(x.a), pisar_marca: !!x.pisar,
           })),
         });
         if (r.error) avisar(`La factura se cargó, pero no se pudieron guardar los datos de ${lectura.webNombre}: ${mensajeError(r.error)}`, "error");
-        else { web.barras = r.data.barras; web.ocupados = r.data.ocupados.length; web.marcas += r.data.marcas; }
+        else { web.barras = r.data.barras; web.ocupados = conWeb.reduce((n, x) => n + x.a.barras.filter((b) => !libre(b, x.id)).length, 0) + r.data.ocupados.length; web.marcas += r.data.marcas; }
         // fotos: a los que no tienen ninguna (los nuevos, y los que ya estaban sin foto)
         const sinFoto = new Set([...data.creados.map((c) => c.id), ...lectura.existentes.filter((f) => !f.item.producto.ruta_thumb).map((f) => f.item.producto.id)]);
         const pedidos = fotosWeb ? conWeb.filter((x) => sinFoto.has(x.id) && x.a.fotos.length).map((x) => ({ producto_id: x.id, fotos: x.a.fotos })) : [];
@@ -492,6 +518,7 @@ export default function PaginaFactura() {
                 {parecidas.map((f) => (
                   <li key={f.art.codigo} className="tarjeta space-y-2 p-3">
                     <Renglon art={f.art} />
+                    <CodigoDeOtro lista={ajenos(f.art.codigo, typeof f.decision === "object" ? f.decision.vincular : null)} esEse={(id) => cambiarNueva(f.art.codigo, { decision: { vincular: id } })} />
                     {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} />}
                     {f.item.parecidos.map((p) => (
                       <label key={p.id} className={`flex items-center gap-3 rounded-xl border p-2 ${typeof f.decision === "object" && f.decision.vincular === p.id ? "border-coral bg-coral/5" : "border-borde"}`}>
@@ -534,6 +561,10 @@ export default function PaginaFactura() {
                         onChange={(e) => cambiarNueva(f.art.codigo, { decision: e.target.checked ? "crear" : "saltar" })} aria-label={`Crear ${f.art.descripcion}`} />
                       <Renglon art={f.art} nombre={f.nombre} />
                     </label>
+                    <CodigoDeOtro lista={ajenos(f.art.codigo, typeof f.decision === "object" ? f.decision.vincular : null)} esEse={(id) => cambiarNueva(f.art.codigo, { decision: { vincular: id } })} />
+                    {typeof f.decision === "object" && (
+                      <p className="text-sm font-medium text-emerald-800">No se crea: se le suma el código del proveedor al que ya tenés. (Para crearlo igual, tildalo.)</p>
+                    )}
                     {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} />}
                     {f.decision === "crear" && <CamposNuevo f={f} listas={listas} cambiar={cambiarNueva} pendiente={textoMarcaWeb(f)} />}
                   </li>
@@ -580,6 +611,7 @@ export default function PaginaFactura() {
                           <p className="mt-1 text-xs text-suave">Mismo costo ({moneda(costo)})</p>
                         )}
                         {lectura.web && <div className="mt-1"><InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} /></div>}
+                        <CodigoDeOtro lista={ajenos(f.art.codigo, p.id)} />
                         {(() => {
                           // tiene una marca distinta a la de Coronel: no se pisa, salvo que se elija
                           const m = marcaWeb(lectura.web?.[f.art.codigo]);
@@ -615,6 +647,31 @@ export default function PaginaFactura() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Los códigos de barras de un artículo de la factura: el que se leyó de la foto y los de la web del proveedor. */
+function barrasDe(l: Lectura, codigo: string): string[] {
+  const e = l.web?.[codigo];
+  return [l.barras[codigo], ...(e?.estado === "ok" ? e.a.barras : [])].filter((c): c is string => !!c);
+}
+
+/** Aviso: el código de barras de este renglón ya es de otro artículo (¿será el mismo?). */
+function CodigoDeOtro({ lista, esEse }: { lista: { codigo: string; dueno: DuenoCodigo }[]; esEse?: (id: string) => void }) {
+  if (!lista.length) return null;
+  const unicos = [...new Map(lista.map((x) => [x.dueno.id, x])).values()];
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm" data-testid="codigo-de-otro">
+      {unicos.map(({ codigo, dueno }) => (
+        <div key={dueno.id} className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 basis-52">
+            El código de barras <strong className="font-mono">{codigo}</strong> ya es de{" "}
+            <a href={`/panel/articulos/${dueno.id}`} target="_blank" rel="noopener" className="font-medium underline">{dueno.nombre} ({dueno.sku})</a>. No se le cambia.
+          </p>
+          {esEse && <button type="button" className="btn-claro px-3 py-1.5 text-xs" onClick={() => esEse(dueno.id)}>Es el mismo artículo</button>}
+        </div>
+      ))}
     </div>
   );
 }

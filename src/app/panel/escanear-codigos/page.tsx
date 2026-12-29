@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { conBusqueda } from "@/lib/buscarPanel";
+import { asignarCodigo } from "@/lib/codigos";
 import { esCodigoDeBarras, moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { codigoBarrasValido } from "@/lib/ean13";
 import { mensajeError } from "@/lib/errores";
@@ -68,16 +69,9 @@ export default function PaginaEscanearCodigos() {
     if (!esCodigoDeBarras(codigo)) return avisar("Eso no parece un código de barras (tienen de 8 a 14 números).", "error");
     if (!codigoBarrasValido(codigo)) return avisar(`${codigo}: no cierra el último número (el verificador). Probá escanearlo de nuevo.`, "error");
     setGuardando(true);
-    const ya = await supabase.from("codigos").select("producto_id,productos(sku,nombre)").eq("codigo", codigo).maybeSingle();
-    if (ya.data) {
-      setGuardando(false);
-      const p = ya.data.productos as unknown as { sku: string; nombre: string } | null;
-      if (ya.data.producto_id === actual.id) return avisar("Ese código ya lo tiene este artículo.", "info");
-      return avisar(`Ese código ya es de ${p?.sku ?? "otro artículo"} (${p?.nombre ?? ""}). ¿Será otro artículo? No se guardó.`, "error");
-    }
-    const { error } = await supabase.from("codigos").insert({ codigo, producto_id: actual.id, tipo: "barras" });
+    const error = await asignarCodigo(supabase, codigo, actual.id);
     setGuardando(false);
-    if (error) return avisar(mensajeError(error), "error");
+    if (error) return avisar(error, "error");
     avisar(`✔ ${codigo} guardado en ${actual.sku}`, "ok");
     setHechos((h) => h + 1);
     setTotal((t) => Math.max(0, t - 1));
