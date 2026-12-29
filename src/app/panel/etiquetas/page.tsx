@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
+import { ConCodigoPropio } from "@/componentes/panel/ConCodigoPropio";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { Escaner } from "@/componentes/panel/Escaner";
 import { BuscarPorNombre } from "@/componentes/panel/FichaPrecio";
@@ -49,6 +50,7 @@ export default function PaginaEtiquetas() {
   const [codigo, setCodigo] = useState("");
   const [camara, setCamara] = useState(false);
   const [trabajando, setTrabajando] = useState<string | null>(null);
+  const [version, setVersion] = useState(0); // cuenta los PDF que crearon códigos: hay que volver a listar
   const [sinCodigo, setSinCodigo] = useState<number | null>(null);
 
   // lo guardado en el equipo + lo que mandaron otras pantallas (una sola vez)
@@ -140,6 +142,7 @@ export default function PaginaEtiquetas() {
       if (error) throw error;
       const cod = Object.fromEntries(data.map((d) => [d.producto_id, d.codigo]));
       const nuevos = data.filter((d) => d.nuevo).length;
+      if (nuevos) setVersion((v) => v + 1);
       const filas = pedidos.filter((i) => cod[i.id]).map((i) => ({ sku: datos[i.id]!.sku, nombre: datos[i.id]!.nombre, codigo: cod[i.id]!, cantidad: i.cantidad }));
       const pdf = await pdfEtiquetas(filas, f, { inicio, corte, lista });
       const url = URL.createObjectURL(pdf);
@@ -185,6 +188,9 @@ export default function PaginaEtiquetas() {
           </button>
         )}
       </section>
+
+      <ConCodigoPropio version={version} cantidades={Object.fromEntries(items.map((i) => [i.id, i.cantidad]))}
+        alAgregar={(ids) => { agregar(ids).catch((e) => avisar(mensajeError(e), "error")); }} />
 
       <section className="tarjeta p-3" data-testid="lista-etiquetas">
         <div className="mb-1 flex items-center justify-between gap-2">

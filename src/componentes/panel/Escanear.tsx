@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { conBusqueda } from "@/lib/buscarPanel";
-import { esCodigoDeBarras, moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
+import { asignarCodigo } from "@/lib/codigos";
+import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { mensajeError } from "@/lib/errores";
 import type { Disponibilidad, EstadoProducto } from "@/lib/supabase/database.types";
 import { Escaner } from "./Escaner";
@@ -135,8 +136,8 @@ export function Escanear({ abrirAlInicio }: { abrirAlInicio: boolean }) {
           codigo={noEncontrado}
           continuo={continuo}
           alAsignar={async (id) => {
-            const { error } = await supabase.from("codigos").insert({ codigo: noEncontrado, producto_id: id, tipo: esCodigoDeBarras(noEncontrado) ? "barras" : "legado" });
-            if (error) return avisar(mensajeError(error), "error");
+            const error = await asignarCodigo(supabase, noEncontrado, id);
+            if (error) return avisar(error, "error");
             avisar("Código asignado ✔ La próxima vez lo encuentra directo.");
             procesar(noEncontrado);
           }}

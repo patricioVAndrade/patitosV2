@@ -1,10 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { comprimirFoto, subirFoto, borrarFotos, urlOriginal, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
 import { esCodigoDeBarras, marcaVisible, moneda, nombreVisible, normalizar, urlFoto, urlProducto } from "@/lib/formato";
+import { duenosDeCodigos } from "@/lib/codigos";
 import { mensajeError } from "@/lib/errores";
+import { pitido, useLectorTeclado } from "@/lib/mostrador";
 import { actualizarTarjetas } from "@/lib/tarjetas";
 import { env } from "@/lib/env";
 import { esquemaProducto } from "@/lib/validacion";
@@ -103,6 +105,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState<string[]>([]);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
+  const [sinGuardarCodigos, setSinGuardarCodigos] = useState<string[]>([]); // agregados que falta guardar
+  const seccionCodigos = useRef<HTMLElement>(null);
   const [codigoAjeno, setCodigoAjeno] = useState<{ codigo: string; id: string; nombre: string } | null>(null);
   const [sugerencias, setSugerencias] = useState<ItemLista[]>([]);
   const [masOpciones, setMasOpciones] = useState(!!b);
@@ -192,16 +196,33 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     });
   }
 
+  /** Suma el código a la lista (falta guardar) y baja hasta donde se ve. Sirve para el lector, la cámara y a mano. */
   async function agregarCodigo(crudo: string) {
     const c = crudo.trim().toUpperCase().replace(/\s+/g, "");
     if (!c) return;
-    if (codigos.some((x) => x.codigo === c)) return avisar("Ese código ya está en la lista", "info");
+    setCodigoAjeno(null);
+    seccionCodigos.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (codigos.some((x) => x.codigo === c)) { setNuevoCodigo(""); return avisar("Ese código ya está en la lista", "info"); }
+    if (p && c === p.sku) { setNuevoCodigo(""); return avisar("Ese es el código propio de este artículo: ya se encuentra con él", "info"); }
     setNuevoCodigo("");
+    const sumar = (nuevo: CodigoEd) => {
+      setCodigos((cs) => (cs.some((x) => x.codigo === c) ? cs : [...cs, nuevo]));
+      setSinGuardarCodigos((cs) => (cs.includes(c) ? cs : [...cs, c]));
+      pitido(true);
+    };
     // ¿ya es de otro artículo? ¿está en la lista de algún proveedor?
     const { data: r } = await supabase.rpc("buscar_codigo", { p_codigo: c });
     if (r?.tipo === "producto" && r.producto_id !== p?.id) {
       const { data: otro } = await supabase.from("productos").select("nombre,sku").eq("id", r.producto_id).maybeSingle();
+      pitido(false);
       setCodigoAjeno({ codigo: c, id: r.producto_id, nombre: otro ? `${otro.nombre} (${otro.sku})` : "otro artículo" });
+      return;
+    }
+    // el mismo código de barras con o sin el 0 adelante (si no se pudo consultar, al guardar controla la base)
+    const dueno = (await duenosDeCodigos(supabase, [c]).catch(() => null))?.get(c);
+    if (dueno && dueno.id !== p?.id) {
+      pitido(false);
+      setCodigoAjeno({ codigo: c, id: dueno.id, nombre: `${dueno.nombre} (${dueno.sku})` });
       return;
     }
     if (r?.tipo === "lista" && !p) {
@@ -214,16 +235,16 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       if (proveedorId === null) setProveedorId(it.proveedor_id);
       if (it.precio_sugerido !== null && !precio) setPrecio(String(it.precio_sugerido));
       if (it.costo !== null && !costo) setCosto(String(it.costo));
-      setCodigos((cs) => [...cs, { codigo: c, tipo: "proveedor", proveedor_id: it.proveedor_id }]);
+      sumar({ codigo: c, tipo: "proveedor", proveedor_id: it.proveedor_id });
       return avisar(`Está en la lista de ${it.proveedor}: completé lo que faltaba`, "info");
     }
-    setCodigos((cs) => [...cs, { codigo: c, tipo: esCodigoDeBarras(c) ? "barras" : "legado", proveedor_id: null }]);
+    sumar({ codigo: c, tipo: esCodigoDeBarras(c) ? "barras" : "legado", proveedor_id: null });
     avisar(`Código ${c} agregado ✔`, "info");
   }
+  // Con la ficha abierta alcanza con pasar el lector: no hace falta tocar ningún campo antes
+  useLectorTeclado((c) => { if (!guardando && !escanerAbierto) void agregarCodigo(c); });
 
-
-
-  const sinGuardar = useMemo(() => fotos.some((f) => f.nueva), [fotos]);
+  const sinGuardar = useMemo(() => fotos.some((f) => f.nueva) || sinGuardarCodigos.length > 0, [fotos, sinGuardarCodigos]);
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => { if (sinGuardar && !guardando) { e.preventDefault(); } };
     window.addEventListener("beforeunload", h);
@@ -290,6 +311,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       else if (!p) router.replace(`/panel/articulos/${data.id}`);
       else router.refresh();
       setFotos(lista.map((l) => ({ clave: l.ruta_thumb, existente: l })));
+      setSinGuardarCodigos([]);
     } catch (e) {
       if (subidas.length) await borrarFotos(supabase, subidas.flatMap((s) => [s.ruta_thumb, s.ruta_full]));
       setErrores([mensajeError(e)]);
@@ -493,25 +515,35 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       </section>
 
       {/* CÓDIGOS */}
-      <section className="tarjeta space-y-2 p-3">
+      <section ref={seccionCodigos} className="tarjeta space-y-2 p-3">
         <h2 className="text-sm font-semibold">Código de barras</h2>
-        <p className="text-xs text-suave">Escanealo para que después se encuentre al consultar el precio o cobrar. Puede tener más de uno.</p>
+        <p className="text-xs text-suave">Con el lector, escaneá directamente: se agrega solo, sin tocar nada antes. Sirve para encontrarlo al consultar el precio o cobrar. Puede tener más de uno.</p>
         <ul className="flex flex-wrap gap-2" data-testid="codigos">
           {codigos.map((c) => (
-            <li key={c.codigo} className="chip font-mono">
+            <li key={c.codigo} className={`chip font-mono ${sinGuardarCodigos.includes(c.codigo) ? "border-emerald-500 bg-emerald-50 text-emerald-900" : ""}`}>
               {c.codigo}
               <span className="font-sans text-[0.65rem] text-suave">{{ barras: "barras", proveedor: "proveedor", legado: "viejo" }[c.tipo]}</span>
-              <button type="button" onClick={() => setCodigos((cs) => cs.filter((x) => x.codigo !== c.codigo))} aria-label={`Quitar ${c.codigo}`} className="text-suave hover:text-red-600">×</button>
+              <button type="button" onClick={() => { setCodigos((cs) => cs.filter((x) => x.codigo !== c.codigo)); setSinGuardarCodigos((cs) => cs.filter((x) => x !== c.codigo)); }} aria-label={`Quitar ${c.codigo}`} className="text-suave hover:text-red-600">×</button>
             </li>
           ))}
           {codigos.length === 0 && <li className="text-sm text-suave">Ninguno (se encuentra por su SKU)</li>}
         </ul>
+        {sinGuardarCodigos.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="codigo-sin-guardar">
+            <p className="min-w-0 flex-1">
+              {sinGuardarCodigos.length === 1
+                ? <>Agregaste el código <strong className="font-mono">{sinGuardarCodigos[0]}</strong>. Falta guardar.</>
+                : <>Agregaste {sinGuardarCodigos.length} códigos. Falta guardar.</>}
+            </p>
+            {p && <button type="submit" disabled={guardando || comprimiendo > 0} className="btn-primario">{guardando ? "Guardando…" : "Guardar cambios"}</button>}
+          </div>
+        )}
         <button type="button" onClick={() => setEscanerAbierto(true)} className={`w-full py-3 ${codigos.length ? "btn-claro" : "btn-primario"}`}>
           <IconoEscanear className="size-5" /> {codigos.length ? "Escanear otro código" : "Escanear código"}
         </button>
         <div className="flex gap-2">
           <input value={nuevoCodigo} onChange={(e) => setNuevoCodigo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarCodigo(nuevoCodigo); } }}
-            placeholder="…o escribilo" aria-label="Agregar código" className="campo min-w-0 flex-1 font-mono placeholder:font-sans" />
+            data-lector="propio" placeholder="…o escribilo" aria-label="Agregar código" className="campo min-w-0 flex-1 font-mono placeholder:font-sans" />
           <button type="button" onClick={() => agregarCodigo(nuevoCodigo)} className="btn-claro">Agregar</button>
         </div>
         {codigoAjeno && (
