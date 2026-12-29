@@ -1,4 +1,5 @@
 import { negocio } from "@/lib/negocio";
+import type { NombreTemporada } from "@/lib/temporada";
 import { linkWhatsApp } from "@/lib/formato";
 import { IconoWhatsApp } from "@/componentes/ui/Iconos";
 
@@ -14,12 +15,12 @@ function Estrellas() {
   );
 }
 
-export function Pie({ navidad = false }: { navidad?: boolean }) {
+export function Pie({ temporada = null }: { temporada?: NombreTemporada | null }) {
   return (
     <footer className="mt-16 bg-patito text-azul">
-      {navidad && (
-        <div className="bg-pino text-white">
-          <p className="mx-auto max-w-6xl px-4 py-3 text-center font-display text-xl">¡Felices fiestas les desea toda la familia de Patito’s!</p>
+      {temporada && (
+        <div className={`${temporada === "reyes" ? "bg-reyes" : "bg-pino"} text-white`}>
+          <p className="mx-auto max-w-6xl px-4 py-3 text-center font-display text-xl">{temporada === "reyes" ? "¡Feliz Día de Reyes les desea toda la familia de Patito’s!" : "¡Felices fiestas les desea toda la familia de Patito’s!"}</p>
           <div className="pie-navidad bg-patito" aria-hidden />
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
@@ -10,6 +10,7 @@ import { urlFoto } from "@/lib/formato";
 import { mensajeError } from "@/lib/errores";
 import { agruparParecidos } from "@/lib/parecidos";
 import { descargarExcel, FORMATO_PESOS } from "@/lib/excel";
+import { diasDesde, leerAjustes, temporadaDeHoy } from "@/lib/temporada";
 import type { DetalleCartitas } from "@/lib/supabase/database.types";
 
 const STOCK = { disponible: "Hay", pocas: "Quedan pocas", agotado: "Agotado" } as const;
@@ -22,19 +23,32 @@ function agruparTextos(textos: { texto: string; veces: number }[]) {
 }
 
 /**
- * Qué piden en las cartitas para Papá Noel de la web. Lo más importante: lo que NO está en el
+ * Qué piden en las cartitas de la web (Papá Noel y Reyes Magos). Lo más importante: lo que NO está en el
  * catálogo, para pedírselo al proveedor cuanto antes.
  */
 export default function PaginaCartitas() {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [dias, setDias] = useState(60);
+  const [deReyes, setDeReyes] = useState<number | null>(null); // en Reyes: días desde que empezó
   const [descargando, setDescargando] = useState(false);
   const { datos, error, recargar } = useCargar(async () => {
     const { data, error } = await supabase.rpc("resumen_cartitas", { p_dias: dias });
     if (error) throw error;
     return data;
   }, [dias]);
+
+  // En Reyes se arranca mostrando solo las de Reyes; las de Navidad siguen eligiendo más días
+  useEffect(() => {
+    void supabase.from("v_web").select("temporada,aviso").maybeSingle().then(({ data }) => {
+      const { temporada } = leerAjustes(data);
+      if (temporadaDeHoy(temporada) !== "reyes") return;
+      const n = diasDesde(temporada.reyes.desde);
+      if (n > 60) return; // prendida a mano fuera de fecha
+      setDeReyes(n);
+      setDias(n);
+    });
+  }, [supabase]);
 
   async function excel() {
     setDescargando(true);
@@ -43,7 +57,7 @@ export default function PaginaCartitas() {
       if (error) throw error;
       const d = data as DetalleCartitas;
       const grupos = agruparTextos(d.textos);
-      await descargarExcel(`cartas papa noel ultimos ${dias} dias`, [
+      await descargarExcel(`${dias === deReyes ? "cartitas reyes" : "cartitas"} ultimos ${dias} dias`, [
         {
           nombre: "No están en el local",
           columnas: [{ titulo: "Lo que piden (agrupado)", ancho: 40 }, { titulo: "Veces", ancho: 8 }, { titulo: "Cómo lo escribieron", ancho: 70 }, { titulo: "Notas", ancho: 30 }],
@@ -75,13 +89,13 @@ export default function PaginaCartitas() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Cartas Papá Noel</h1>
-        <p className="text-sm text-suave">Lo que piden en las cartitas que arman en la web (no se guardan nombres ni edades).</p>
+        <h1 className="text-xl font-semibold">Cartitas de los chicos</h1>
+        <p className="text-sm text-suave">Lo que piden a Papá Noel y a los Reyes en las cartitas que arman en la web (no se guardan nombres ni edades).</p>
       </div>
       <div className="flex items-center justify-between gap-2">
         <label className="flex items-center gap-2 text-sm">Últimos
           <select className="campo w-auto py-1" value={dias} onChange={(e) => setDias(Number(e.target.value))}>
-            {[7, 15, 30, 60, 365].map((d) => <option key={d} value={d}>{d} días</option>)}
+            {[...new Set([...(deReyes ? [deReyes] : []), 7, 15, 30, 60, 365])].map((d) => <option key={d} value={d}>{d} {d === 1 ? "día" : "días"}{d === deReyes ? " (Reyes)" : ""}</option>)}
           </select>
         </label>
         <p className="text-sm"><strong>{datos.total.toLocaleString("es-AR")}</strong> cartitas</p>

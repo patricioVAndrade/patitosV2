@@ -30,6 +30,7 @@
   --color-linea: #e4e7ee;
   --color-wa: #17804a;            /* verde WhatsApp oscurecido para que el texto blanco se lea */
   --color-wa-oscuro: #116b3d;
+  --color-reyes: #4b2a8c;         /* violeta de Reyes (texto blanco encima se lee) */
   --color-pino: #136b43;          /* verde navideño (texto blanco encima se lee) */
 }
 
@@ -200,3 +201,22 @@ body { background: var(--color-crema); color: var(--color-tinta); }
   background-repeat: repeat-x; background-size: 28px 16px;
 }
 .cartita { background: repeating-linear-gradient(-45deg, var(--color-rojo) 0 12px, #fff 12px 24px); }
+
+/* ============================================================ Reyes
+   Se activa con la clase "reyes" en la tienda. Comparte con Navidad el título y la guirnalda. */
+.hero-reyes {
+  background:
+    radial-gradient(circle at 8% 22%, #fff 0 1.6px, transparent 2.4px),
+    radial-gradient(circle at 24% 9%, #fff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 41% 14%, #ffe500 0 2px, transparent 3px),
+    radial-gradient(circle at 57% 30%, #fff 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 70% 8%, #fff 0 1.8px, transparent 2.6px),
+    radial-gradient(circle at 95% 34%, #fff 0 1.2px, transparent 2px),
+    linear-gradient(180deg, var(--color-azul) 0%, var(--color-reyes) 100%);
+}
+.hero-reyes::after { /* dunas abajo */
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 46px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 46' preserveAspectRatio='none'%3E%3Cpath d='M0 22 Q200 -8 480 16 T900 12 T1200 20 V46 H0Z' fill='%23e2b56f'/%3E%3Cpath d='M0 32 Q260 12 560 30 T1200 28 V46 H0Z' fill='%23f0cd8c'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.reyes .pie-navidad { background-image: radial-gradient(circle at 14px 0, var(--color-reyes) 13px, transparent 14px); }
+.reyes .cartita { background: repeating-linear-gradient(-45deg, var(--color-reyes) 0 12px, var(--color-patito) 12px 24px); }

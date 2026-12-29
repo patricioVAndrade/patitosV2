@@ -1,13 +1,24 @@
 "use client";
-// Imagen de la "Cartita para Papá Noel": papel con borde de bastón de caramelo, lo que pidió
+// Imagen de la cartita para Papá Noel o los Reyes Magos: papel con borde de rayas, lo que pidió
 // (con la foto si es un artículo del catálogo) y la firma. Se arma en el teléfono; el nombre
 // del chico queda solo en la imagen.
+import type { NombreTemporada } from "./temporada";
 import { aJpg, C, cargarImagen, cargarLetras, DISPLAY, dibujarLogo, LECTURA, lineas, tarjetaFoto } from "./imagenCompartir";
 
 export type Deseo = { sku?: string; nombre: string; foto?: string | null };
-export type DatosCartita = { nombre: string; edad: number | null; porte: string; deseos: Deseo[]; sitio: string };
+/** Lo que cambia entre la cartita de Navidad y la de Reyes. */
+export const TEXTOS_CARTITA = {
+  navidad: { para: "Papá Noel", saludo: "Querido Papá Noel:", pido: "Para esta Navidad te pido:", archivo: "cartita-papa-noel", emoji: "🎄", lleno: "Papá Noel tiene" },
+  reyes: { para: "los Reyes Magos", saludo: "Queridos Reyes Magos:", pido: "Para este Día de Reyes les pido:", archivo: "cartita-reyes-magos", emoji: "👑", lleno: "Los Reyes tienen" },
+} as const satisfies Record<NombreTemporada, Record<string, string>>;
+const VIOLETA = "#4b2a8c";
+
+export type DatosCartita = { temporada: NombreTemporada; nombre: string; edad: number | null; porte: string; deseos: Deseo[]; sitio: string };
 
 export async function generarCartita(d: DatosCartita): Promise<Blob> {
+  const t = TEXTOS_CARTITA[d.temporada];
+  const reyes = d.temporada === "reyes";
+  const tinta = reyes ? VIOLETA : C.rojoTexto;
   await cargarLetras();
   const [logo, ...fotos] = await Promise.all([cargarImagen("/logo.png"), ...d.deseos.map((x) => (x.foto ? cargarImagen(x.foto) : Promise.resolve(null)))]);
   const W = 1080, H = 1350, B = 34;
@@ -15,11 +26,11 @@ export async function generarCartita(d: DatosCartita): Promise<Blob> {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d")!;
 
-  // borde de bastón de caramelo (rayas rojas y blancas en diagonal)
-  ctx.fillStyle = "#fff";
+  // borde de rayas en diagonal: bastón de caramelo en Navidad, violeta y amarillo en Reyes
+  ctx.fillStyle = reyes ? C.patito : "#fff";
   ctx.fillRect(0, 0, W, H);
   ctx.save();
-  ctx.strokeStyle = C.rojo;
+  ctx.strokeStyle = reyes ? VIOLETA : C.rojo;
   ctx.lineWidth = 22;
   for (let i = -H; i < W + H; i += 56) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + H, H); ctx.stroke(); }
   ctx.restore();
@@ -33,9 +44,9 @@ export async function generarCartita(d: DatosCartita): Promise<Blob> {
 
   const x0 = B + 66, ancho = W - 2 * (B + 66);
   ctx.textAlign = "left";
-  ctx.fillStyle = C.rojoTexto;
+  ctx.fillStyle = tinta;
   ctx.font = `76px ${DISPLAY}`;
-  ctx.fillText("Querido Papá Noel:", x0, B + 130);
+  ctx.fillText(t.saludo, x0, B + 130);
 
   ctx.fillStyle = C.azul;
   ctx.font = `400 40px ${LECTURA}`;
@@ -44,7 +55,7 @@ export async function generarCartita(d: DatosCartita): Promise<Blob> {
   for (const l of lineas(ctx, presentacion, ancho, 2)) { ctx.fillText(l, x0, y); y += 54; }
   y += 18;
   ctx.font = `600 42px ${LECTURA}`;
-  ctx.fillText("Para esta Navidad te pido:", x0, y);
+  ctx.fillText(t.pido, x0, y);
   y += 34;
 
   // deseos: con foto si son del catálogo
@@ -72,7 +83,7 @@ export async function generarCartita(d: DatosCartita): Promise<Blob> {
   });
 
   // firma
-  ctx.fillStyle = C.rojoTexto;
+  ctx.fillStyle = tinta;
   ctx.font = `56px ${DISPLAY}`;
   ctx.textAlign = "right";
   ctx.fillText(`Con cariño, ${d.nombre.trim() || "yo"}`, W - B - 66, H - B - 150);

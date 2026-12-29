@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { generarImagen, type DatosImagen, type Formato } from "@/lib/imagenCompartir";
 import { compartirNativo, copiar, enlaceFacebook, enlaceWhatsApp, linkCorto, puedeCompartirArchivo, textoCompartir } from "@/lib/compartir";
 import { env } from "@/lib/env";
-import { esNavidad, TEMPORADA_INICIAL } from "@/lib/temporada";
+import { TEMPORADA_INICIAL, temporadaDeHoy } from "@/lib/temporada";
 import { IconoCerrar, IconoCheck, IconoCompartir, IconoDescargar, IconoLink, IconoPublicar, IconoWhatsApp } from "@/componentes/ui/Iconos";
 
 /**
@@ -15,7 +15,8 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
   const dialogo = useRef<HTMLDialogElement>(null);
   const [formato, setFormato] = useState<Formato>("historia");
   const [conPrecio, setConPrecio] = useState(datos.precioVisible);
-  const [navidad, setNavidad] = useState(() => esNavidad(TEMPORADA_INICIAL));
+  const [temporada] = useState(() => temporadaDeHoy(TEMPORADA_INICIAL)); // por fecha; fuera de temporada no se ofrece
+  const [decorada, setDecorada] = useState(true);
   const [imagen, setImagen] = useState<{ blob: Blob; url: string } | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,12 +27,12 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
     let vigente = true;
     setImagen(null);
     setError(null);
-    generarImagen({ ...datos, precio: conPrecio ? datos.precio : null, link: linkCorto(env.sitioUrl, sku), navidad }, formato)
+    generarImagen({ ...datos, precio: conPrecio ? datos.precio : null, link: linkCorto(env.sitioUrl, sku), temporada: decorada ? temporada : null }, formato)
       .then((blob) => { if (vigente) setImagen({ blob, url: URL.createObjectURL(blob) }); })
       .catch(() => { if (vigente) setError("No se pudo armar la imagen. Probá de nuevo."); });
     return () => { vigente = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abierto, formato, conPrecio, navidad]);
+  }, [abierto, formato, conPrecio, decorada]);
 
   useEffect(() => () => { if (imagen) URL.revokeObjectURL(imagen.url); }, [imagen]);
 
@@ -81,10 +82,12 @@ export function CompartirImagen({ datos, sku, link }: { datos: Omit<DatosImagen,
             <button type="button" role="radio" aria-checked={formato === "historia"} onClick={() => setFormato("historia")} className={opcion(formato === "historia")}>Historia / estado</button>
             <button type="button" role="radio" aria-checked={formato === "cuadrada"} onClick={() => setFormato("cuadrada")} className={opcion(formato === "cuadrada")}>Publicación</button>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-coral" checked={navidad} onChange={(e) => setNavidad(e.target.checked)} />
-            Estilo navideño 🎄
-          </label>
+          {temporada && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-coral" checked={decorada} onChange={(e) => setDecorada(e.target.checked)} />
+              {temporada === "reyes" ? "Estilo Reyes 👑" : "Estilo navideño 🎄"}
+            </label>
+          )}
           {datos.precio !== null && (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4 accent-coral" checked={conPrecio} onChange={(e) => setConPrecio(e.target.checked)} />

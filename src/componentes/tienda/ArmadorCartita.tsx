@@ -4,16 +4,19 @@ import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { linkWhatsApp, nombreVisible, urlFoto } from "@/lib/formato";
 import { env } from "@/lib/env";
 import { negocio } from "@/lib/negocio";
-import { generarCartita, type Deseo } from "@/lib/imagenCartita";
+import { generarCartita, TEXTOS_CARTITA, type Deseo } from "@/lib/imagenCartita";
 import { compartirNativo, linkMensaje, puedeCompartirArchivo } from "@/lib/compartir";
 import { IconoBuscar, IconoCerrar, IconoCompartir, IconoDescargar, IconoWhatsApp } from "@/componentes/ui/Iconos";
+import type { NombreTemporada } from "@/lib/temporada";
 import type { ItemCatalogo } from "@/lib/supabase/database.types";
 
 const PORTES = ["¡muy bien!", "bien", "más o menos"];
 const MAX = 5;
 
 /** Formulario con forma de carta. El nombre del chico no se guarda en ningún lado: queda en la imagen. */
-export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoInicial?: string }) {
+export function ArmadorCartita({ temporada, sitio, deseoInicial }: { temporada: NombreTemporada; sitio: string; deseoInicial?: string }) {
+  const t = TEXTOS_CARTITA[temporada];
+  const tinta = temporada === "reyes" ? "text-reyes" : "text-rojo-texto";
   const supabase = supabaseNavegador();
   const [nombre, setNombre] = useState("");
   const [edad, setEdad] = useState<string>("");
@@ -32,11 +35,11 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
     const q = busqueda.trim();
     if (q.length < 3) { setResultados([]); return; }
     let vigente = true;
-    const t = setTimeout(async () => {
+    const espera = setTimeout(async () => {
       const { data } = await supabase.rpc("buscar_catalogo", { p_q: q, p_cantidad: 6 });
       if (vigente) setResultados((data?.items ?? []).filter((i) => !i.agotado));
     }, 250);
-    return () => { vigente = false; clearTimeout(t); };
+    return () => { vigente = false; clearTimeout(espera); };
   }, [busqueda, supabase]);
 
   useEffect(() => () => { if (imagen) URL.revokeObjectURL(imagen.url); }, [imagen]);
@@ -56,15 +59,15 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
         enviada.current = true;
         await supabase.rpc("enviar_cartita", { p_deseos: deseos.map((d) => (d.sku ? { sku: d.sku } : { texto: d.nombre })) });
       };
-      const [blob] = await Promise.all([generarCartita({ nombre, edad: edadNum, porte, deseos, sitio }), registrar().catch(() => undefined)]);
+      const [blob] = await Promise.all([generarCartita({ temporada, nombre, edad: edadNum, porte, deseos, sitio }), registrar().catch(() => undefined)]);
       setImagen({ blob, url: URL.createObjectURL(blob) });
     } finally {
       setArmando(false);
     }
   }
 
-  const archivo = imagen ? new File([imagen.blob], `cartita-papa-noel${nombre.trim() ? `-${nombre.trim().toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, "-")}` : ""}.jpg`, { type: "image/jpeg" }) : null;
-  const mensaje = `Hola! Armé la cartita para Papá Noel${nombre.trim() ? ` de ${nombre.trim()}` : ""}${edadNum !== null ? ` (${edadNum} ${edadNum === 1 ? "año" : "años"})` : ""}. Pide:\n${deseos
+  const archivo = imagen ? new File([imagen.blob], `${t.archivo}${nombre.trim() ? `-${nombre.trim().toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, "-")}` : ""}.jpg`, { type: "image/jpeg" }) : null;
+  const mensaje = `Hola! Armé la cartita para ${t.para}${nombre.trim() ? ` de ${nombre.trim()}` : ""}${edadNum !== null ? ` (${edadNum} ${edadNum === 1 ? "año" : "años"})` : ""}. Pide:\n${deseos
     .map((d) => `• ${d.nombre}${d.sku ? ` (Cód: ${d.sku})\n${linkMensaje(env.sitioUrl, d.sku)}` : ""}`).join("\n")}\n¿Lo tienen?`;
 
   return (
@@ -72,7 +75,7 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
       {/* la carta */}
       <div className="cartita rounded-[1.5rem] p-[14px]">
         <div className="space-y-4 rounded-[1.1rem] bg-[#fffdf4] p-5 sm:p-7">
-          <p className="font-display text-3xl text-rojo-texto sm:text-4xl">Querido Papá Noel:</p>
+          <p className={`font-display text-3xl sm:text-4xl ${tinta}`}>{t.saludo}</p>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-2 text-lg">
             <label htmlFor="c-nombre">Me llamo</label>
             <input id="c-nombre" value={nombre} onChange={(e) => { setNombre(e.target.value.slice(0, 24)); setImagen(null); }} placeholder="tu nombre"
@@ -93,7 +96,7 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
             ))}
           </fieldset>
 
-          <p className="pt-1 text-lg font-bold">Para esta Navidad te pido:</p>
+          <p className="pt-1 text-lg font-bold">{t.pido}</p>
           {deseos.length > 0 && (
             <ol className="space-y-2" data-testid="deseos">
               {deseos.map((d, i) => (
@@ -111,7 +114,7 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
 
           {!lleno ? (
             <div className="space-y-4">
-              <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const t = texto.trim(); if (t.length >= 2) { agregar({ nombre: t.slice(0, 80) }); setTexto(""); } }}>
+              <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const x = texto.trim(); if (x.length >= 2) { agregar({ nombre: x.slice(0, 80) }); setTexto(""); } }}>
                 <label htmlFor="c-texto" className="block font-bold">Escribí lo que quieras pedir</label>
                 <div className="flex gap-2">
                   <input id="c-texto" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={80} placeholder="Ej.: una bici rosa con canasto"
@@ -151,24 +154,24 @@ export function ArmadorCartita({ sitio, deseoInicial }: { sitio: string; deseoIn
               </div>
             </div>
           ) : (
-            <p className="text-sm text-gris">¡Ya pediste {MAX} cosas! Papá Noel tiene muchos chicos para visitar 😉</p>
+            <p className="text-sm text-gris">¡Ya pediste {MAX} cosas! {t.lleno} muchos chicos para visitar 😉</p>
           )}
 
-          <p className="pt-2 text-right font-display text-2xl text-rojo-texto">Con cariño, {nombre.trim() || "…"}</p>
+          <p className={`pt-2 text-right font-display text-2xl ${tinta}`}>Con cariño, {nombre.trim() || "…"}</p>
         </div>
       </div>
 
       {!imagen ? (
         <button type="button" disabled={!deseos.length || armando} onClick={armar}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-rojo-texto px-5 py-3.5 text-lg font-bold text-white transition hover:brightness-110 disabled:opacity-40">
+          className={`inline-flex w-full items-center justify-center gap-2 rounded-full ${temporada === "reyes" ? "bg-reyes" : "bg-rojo-texto"} px-5 py-3.5 text-lg font-bold text-white transition hover:brightness-110 disabled:opacity-40`}>
           {armando ? "Armando la cartita…" : "¡Lista! Ver mi cartita"}
         </button>
       ) : (
         <section className="space-y-3" aria-label="Tu cartita">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={imagen.url} alt="Tu cartita para Papá Noel" className="mx-auto w-full max-w-sm rounded-2xl border-2 border-linea" data-testid="imagen-cartita" />
+          <img src={imagen.url} alt={`Tu cartita para ${t.para}`} className="mx-auto w-full max-w-sm rounded-2xl border-2 border-linea" data-testid="imagen-cartita" />
           {puedeCompartirArchivo(archivo) && (
-            <button type="button" onClick={() => compartirNativo({ files: [archivo!], text: "¡Mirá mi cartita para Papá Noel! 🎄" })}
+            <button type="button" onClick={() => compartirNativo({ files: [archivo!], text: `¡Mirá mi cartita para ${t.para}! ${t.emoji}` })}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-azul px-5 py-3 font-bold text-white">
               <IconoCompartir className="size-5" /> Mandársela a la familia
             </button>

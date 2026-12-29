@@ -63,6 +63,13 @@ select pg_temp.falla($$select guardar_web('{"navidad": {"modo": "quizas", "desde
 select pg_temp.falla($$select guardar_web('{"navidad": {"modo": "auto", "desde": "1/12", "hasta": "12-26"}}', '{"texto": ""}')$$, '22023', 'fecha inválida');
 select pg_temp.falla($$select guardar_web('{"navidad": {"modo": "auto", "desde": "12-01", "hasta": "12-26"}}', jsonb_build_object('texto', repeat('x', 161)))$$, '22023', 'aviso de más de 160 letras');
 
+-- Reyes: se guarda igual que Navidad; un panel viejo que no lo manda no lo borra
+select guardar_web('{"navidad": {"modo": "auto", "desde": "12-01", "hasta": "12-26"}, "reyes": {"modo": "si", "desde": "12-27", "hasta": "01-06"}}', '{"texto": ""}');
+select pg_temp.ok((select temporada #>> '{reyes,modo}' from v_web) = 'si', 'guarda la temporada de Reyes');
+select guardar_web('{"navidad": {"modo": "no", "desde": "12-01", "hasta": "12-26"}}', '{"texto": ""}');
+select pg_temp.ok((select temporada #>> '{reyes,modo}' from v_web) = 'si' and (select temporada #>> '{navidad,modo}' from v_web) = 'no', 'sin Reyes en el pedido, queda como estaba');
+select pg_temp.falla($$select guardar_web('{"navidad": {"modo": "no", "desde": "12-01", "hasta": "12-26"}, "reyes": {"modo": "quizas", "desde": "12-27", "hasta": "01-06"}}', '{"texto": ""}')$$, '22023', 'Reyes con modo inválido');
+
 -- ---------------------------------------------------------- cartitas
 reset role;
 select pg_temp.como(null);
