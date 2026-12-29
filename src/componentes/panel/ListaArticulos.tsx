@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { guardarRecordado, leerRecordado, useAlturaRecordada } from "@/componentes/panel/recordar";
 import { useRouter } from "next/navigation";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
+import { mandarAGondola } from "@/lib/gondola";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { codigoExactoPrimero, codigosVisibles, conBusqueda } from "@/lib/buscarPanel";
@@ -150,6 +151,7 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
         <div className="sticky top-12 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-tinta p-2 text-sm text-white md:top-2" data-testid="barra-lote">
           <span className="px-2">{seleccion.size} seleccionado{seleccion.size === 1 ? "" : "s"}</span>
           <button onClick={() => { mandarAEtiquetas([...seleccion].map((id) => ({ id, cantidad: 1 }))); router.push("/panel/etiquetas"); }} className="btn bg-white/15 px-3 py-1">Etiquetas</button>
+          <button onClick={() => { mandarAGondola([...seleccion]); router.push("/panel/gondola"); }} className="btn bg-white/15 px-3 py-1">Carteles de precio</button>
           <button onClick={() => cambiarEnLote({ estado: "publicado" })} className="btn bg-white/15 px-3 py-1">Mostrar</button>
           <button onClick={() => cambiarEnLote({ estado: "borrador" })} className="btn bg-white/15 px-3 py-1">Ocultar</button>
           <button onClick={() => cambiarEnLote({ disponibilidad: "disponible" })} className="btn bg-white/15 px-3 py-1">Disponible</button>

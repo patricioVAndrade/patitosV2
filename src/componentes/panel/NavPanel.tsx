@@ -19,6 +19,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/guardados", texto: "Guardados para clientes", Icono: IconoReloj, detalle: "Lo que se apartó y pasan a buscar después" },
     { href: "/panel/escanear-codigos", texto: "Escanear códigos que faltan", Icono: IconoEscanear, detalle: "Los que no tienen código de barras, de a uno, para escanearlos en el estante" },
     { href: "/panel/etiquetas", texto: "Etiquetas con código", Icono: IconoEtiqueta, detalle: "Código de barras para los que no traen, listo para imprimir" },
+    { href: "/panel/gondola", texto: "Carteles de precio", Icono: IconoEtiqueta, detalle: "Cartelitos con el precio grande, para los portaprecios" },
     { href: "/panel/marcas", texto: "Marcas", Icono: IconoMarcas, detalle: "Las marcas para elegir al cargar y unir repetidas" },
     { href: "/panel/completar", texto: "Datos que faltan", Icono: IconoCompletar, detalle: "Sin foto, sin precio, sin marca y más" },
     { href: "/panel/revisar", texto: "Verificar Existencia de artículos", Icono: IconoVerificar, detalle: "¿Sigue habiendo lo que hace mucho no se toca?" },
