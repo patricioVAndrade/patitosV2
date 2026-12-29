@@ -7,6 +7,7 @@ import { mensajeError } from "@/lib/errores";
 import { esCodigoDeBarras, fechaHora, moneda, urlFoto } from "@/lib/formato";
 import { distanciaHuellas, huellaDeFoto, jpegParaBuscar } from "@/lib/imagenes";
 import { bajarFotoCoronel, buscarPorBarrasCoronel, buscarPorFotoCoronel, deAPocos, marcaDeFabricante, type ArticuloCoronel, type EnListaCoronel, type ParecidoCoronel } from "@/lib/proveedores/coronel";
+import { codigoSinProveedor } from "@/lib/codigoProveedor";
 import { barrasQueFaltan, cruzar, indexar, type Cruce, type Indice, type Nuestro, type OpcionesCruce, type Por } from "@/lib/proveedores/cruce";
 import { traerFotos } from "@/componentes/panel/CoronelFactura";
 
@@ -70,7 +71,7 @@ export function PaginaProveedor({ fuente }: { fuente: Fuente }) {
       if (!coronel) throw new Error(`No hay un proveedor «${fuente.nombre}» cargado.`);
       const [lista, nuestros] = await Promise.all([
         fuente.traerLista((m) => setCargando(m)),
-        supabase.rpc("articulos_para_proveedor", { p_proveedor: coronel.id }).then((r) => { if (r.error) throw r.error; return r.data; }),
+        supabase.rpc("articulos_para_proveedor", { p_proveedor: coronel.id }).then((r) => { if (r.error) throw r.error; return r.data.map((p) => ({ ...p, codigos: p.codigos.map((c) => codigoSinProveedor(coronel.nombre, c)) })); }),
       ]);
       setCargando("Comparando con tus artículos…");
       const ix = indexar(lista);

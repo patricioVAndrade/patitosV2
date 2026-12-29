@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
+import { analizarConProveedor } from "@/lib/codigoProveedor";
 import { duenosDeCodigos, type DuenoCodigo } from "@/lib/codigos";
 import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
@@ -40,6 +41,8 @@ type FilaExiste = { art: ArticuloFactura; item: ItemFacturaExiste; actualizar: b
 type MarcaWeb = { nombre: string; usar: "crear" | "" | number };
 type Lectura = {
   archivo: string; factura: Factura; analisis: AnalisisFactura; nuevas: FilaNueva[]; existentes: FilaExiste[]; barras: Record<string, string>;
+  /** con qué código se guardan los que comparten el suyo con otro proveedor («1234» → «DYG-1234») */
+  guardarComo: Record<string, string>;
   /** códigos de barras leídos de la foto que no cierran con su dígito verificador (no se guardan) */
   dudosos: Dudoso[];
   /** datos de la web del proveedor por código (sólo Coronel, por ahora); null = este proveedor no se busca */
@@ -195,11 +198,8 @@ export default function PaginaFactura() {
 
   async function analizar(factura: Factura, archivo: string, barras: Record<string, string>, dudosos: Dudoso[] = []) {
     const articulos = agruparPorCodigo(factura.renglones);
-    const { data, error } = await supabase.rpc("analizar_factura", {
-      p_proveedor: factura.proveedor, p_numero: factura.numero,
-      p_articulos: articulos.map((a) => ({ codigo: a.codigo, descripcion: a.descripcion, costo: a.costo })),
-    });
-    if (error) throw error;
+    const { analisis: data, guardarComo } = await analizarConProveedor(supabase, factura.proveedor, factura.numero,
+      articulos.map((a) => ({ codigo: a.codigo, descripcion: a.descripcion, costo: a.costo })));
     const porCodigo = new Map(data.items.map((i) => [i.codigo, i]));
     const nuevas: FilaNueva[] = [];
     const existentes: FilaExiste[] = [];
@@ -224,7 +224,7 @@ export default function PaginaFactura() {
       const r = await supabase.from("marcas_fabricante").select("fabricante,marca_id").eq("proveedor_id", data.proveedor_id);
       recordadas.current = new Map((r.data ?? []).map((x) => [x.fabricante, x.marca_id]));
     }
-    setLectura({ archivo, factura, analisis: data, nuevas, existentes, barras, dudosos, web, webNombre: conWebDe ?? "", sugeridos: {}, marcasWeb: {} });
+    setLectura({ archivo, factura, analisis: data, guardarComo, nuevas, existentes, barras, dudosos, web, webNombre: conWebDe ?? "", sugeridos: {}, marcasWeb: {} });
     if (web) void (conWebDe === "DyG" ? buscarTodosDyg : buscarTodos)(Object.keys(web), (codigo, e) => usarWeb(codigo, e));
   }
 
@@ -358,7 +358,7 @@ export default function PaginaFactura() {
         proveedor_id: lectura.analisis.proveedor_id, numero: lectura.factura.numero,
         renglones: lectura.factura.renglones.length, total: lectura.factura.control.totalLeido,
         crear: crear.map((f) => ({
-          codigo: f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id ?? marcaDe(f.marcaWeb),
+          codigo: lectura.guardarComo[f.art.codigo] ?? f.art.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id ?? marcaDe(f.marcaWeb),
           costo: costoDe(lectura, f.art), precio: numero(f.precio), barras: libre(lectura.barras[f.art.codigo], null),
         })),
         // los códigos de barras que traía la factura, para los que ya estaban cargados
@@ -366,7 +366,7 @@ export default function PaginaFactura() {
           ...lectura.existentes.map((f) => ({ producto_id: f.item.producto.id, codigo: libre(lectura.barras[f.art.codigo], f.item.producto.id) })),
           ...vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: libre(lectura.barras[f.art.codigo], (f.decision as { vincular: string }).vincular) })),
         ].filter((b) => b.codigo),
-        vincular: vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: f.art.codigo, costo: costoDe(lectura, f.art) })),
+        vincular: vincular.map((f) => ({ producto_id: (f.decision as { vincular: string }).vincular, codigo: lectura.guardarComo[f.art.codigo] ?? f.art.codigo, costo: costoDe(lectura, f.art) })),
         costos: costos.map((f) => ({ producto_id: f.item.producto.id, costo: costoDe(lectura, f.art), precio: tambienPrecio ? (lectura.sugeridos[f.art.codigo] ?? f.item.precio_sugerido) : null })),
       },
     });
@@ -513,13 +513,18 @@ export default function PaginaFactura() {
           {parecidas.length > 0 && (
             <section className="space-y-2">
               <h2 className="font-semibold">Para confirmar ({parecidas.length})</h2>
-              <p className="text-sm text-suave">No tienen el código, pero hay uno cargado con un nombre casi igual. ¿Es el mismo? Si no elegís, no se cargan.</p>
+              <p className="text-sm text-suave">Hay uno cargado con un nombre casi igual, o con el mismo código pero de otro proveedor. ¿Es el mismo? Si no elegís, no se cargan.</p>
               <ul className="space-y-2" data-testid="factura-parecidos">
                 {parecidas.map((f) => (
                   <li key={f.art.codigo} className="tarjeta space-y-2 p-3">
                     <Renglon art={f.art} />
                     <CodigoDeOtro lista={ajenos(f.art.codigo, typeof f.decision === "object" ? f.decision.vincular : null)} esEse={(id) => cambiarNueva(f.art.codigo, { decision: { vincular: id } })} />
                     {lectura.web && <InfoCoronel e={lectura.web[f.art.codigo]} nombre={f.art.descripcion} elegir={elegirWeb(f.art.codigo)} proveedor={lectura.webNombre} />}
+                    {f.item.de_otro_proveedor && (
+                      <p className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm" data-testid="codigo-otro-proveedor">
+                        El código <strong className="font-mono">{f.art.codigo}</strong> también es de un artículo de <strong>{f.item.de_otro_proveedor.proveedor}</strong>. ¿A cuál se refiere esta factura de {lectura.factura.proveedor}?
+                      </p>
+                    )}
                     {f.item.parecidos.map((p) => (
                       <label key={p.id} className={`flex items-center gap-3 rounded-xl border p-2 ${typeof f.decision === "object" && f.decision.vincular === p.id ? "border-coral bg-coral/5" : "border-borde"}`}>
                         <input type="radio" name={`d-${f.art.codigo}`} checked={typeof f.decision === "object" && f.decision.vincular === p.id}

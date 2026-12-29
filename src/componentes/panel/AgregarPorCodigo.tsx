@@ -7,6 +7,7 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { traerFotos } from "@/componentes/panel/CoronelFactura";
 import { mensajeError } from "@/lib/errores";
 import { moneda, urlFoto } from "@/lib/formato";
+import { analizarConProveedor } from "@/lib/codigoProveedor";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import type { ArticuloCoronel } from "@/lib/proveedores/coronel";
 import type { FichaCorta, ItemFactura } from "@/lib/supabase/database.types";
@@ -18,6 +19,8 @@ type Fila =
   | { codigo: string; estado: "existe"; producto: FichaCorta }
   | {
       codigo: string; estado: "nuevo"; art: ArticuloCoronel; costo: number | null; parecidos: FichaCorta[];
+      /** con qué código se guarda (si el suyo ya lo usa otro proveedor, con el proveedor adelante) */
+      guardarComo: string; deOtroProveedor?: string;
       /** «crear», el id de uno nuestro parecido («es este», le suma el código) o nada (no se agrega) */
       decision: "crear" | string | null;
       nombre: string; categoria_id: number; marca_id: number | null; precio: string;
@@ -63,17 +66,15 @@ export function AgregarPorCodigo({ fuente }: { fuente: Fuente }) {
       const web = codigos.length ? await fuente.buscarCodigos(codigos) : {};
       // ¿ya lo tenemos?, categoría, marca y precio sugerido: lo mismo que al cargar una factura
       const analisis = new Map<string, ItemFactura>();
+      let guardarComo: Record<string, string> = {};
       if (codigos.length) {
-        const { data, error } = await supabase.rpc("analizar_factura", {
-          p_proveedor: prov.nombre, p_numero: null,
-          p_articulos: codigos.map((c) => {
-            const a = web[c];
-            const ok = a && a !== "error" ? a : null;
-            return { codigo: c, descripcion: ok?.nombre ?? "", costo: ok ? fuente.costoDe(ok) : null };
-          }),
-        });
-        if (error) throw error;
-        for (const i of data.items) analisis.set(i.codigo, i);
+        const r = await analizarConProveedor(supabase, prov.nombre, null, codigos.map((c) => {
+          const a = web[c];
+          const ok = a && a !== "error" ? a : null;
+          return { codigo: c, descripcion: ok?.nombre ?? "", costo: ok ? fuente.costoDe(ok) : null };
+        }));
+        for (const i of r.analisis.items) analisis.set(i.codigo, i);
+        guardarComo = r.guardarComo;
       }
       const vistos = new Set<string>();
       const res: Fila[] = [];
@@ -88,6 +89,7 @@ export function AgregarPorCodigo({ fuente }: { fuente: Fuente }) {
         if (!a || !i) { res.push({ codigo: v.codigo, estado: "no_esta" }); continue; }
         res.push({
           codigo: v.codigo, estado: "nuevo", art: a, costo: fuente.costoDe(a), parecidos: i.parecidos,
+          guardarComo: guardarComo[v.codigo] ?? v.codigo, deOtroProveedor: i.de_otro_proveedor?.proveedor,
           decision: null, nombre: a.nombre, categoria_id: i.categoria_id, marca_id: i.marca_id,
           precio: i.precio_sugerido === null ? "" : String(i.precio_sugerido),
         });
@@ -117,10 +119,10 @@ export function AgregarPorCodigo({ fuente }: { fuente: Fuente }) {
         p_datos: {
           proveedor_id: proveedorId, numero: null, renglones: crear.length + vincular.length, total: null,
           crear: crear.map((f) => ({
-            codigo: f.codigo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id,
+            codigo: f.guardarComo, nombre: f.nombre.trim(), categoria_id: f.categoria_id, marca_id: f.marca_id,
             costo: f.costo, precio: f.precio.trim() ? Number(f.precio.replace(",", ".")) : null, barras: f.art.barras[0] ?? null,
           })),
-          vincular: vincular.map((f) => ({ producto_id: f.decision, codigo: f.codigo, costo: f.costo })),
+          vincular: vincular.map((f) => ({ producto_id: f.decision, codigo: f.guardarComo, costo: f.costo })),
         },
       });
       if (error) throw error;
@@ -255,6 +257,7 @@ export function AgregarPorCodigo({ fuente }: { fuente: Fuente }) {
                     </label>
                   </div>
                 )}
+                {f.deOtroProveedor && <p className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm">El código {f.codigo} también es de un artículo de {f.deOtroProveedor}: fijate si es el mismo.</p>}
                 {f.parecidos.map((p) => (
                   <label key={p.id} className="flex cursor-pointer items-center gap-2 text-sm">
                     <input type="radio" name={`d-${f.codigo}`} className="size-4 shrink-0" checked={f.decision === p.id} onChange={() => cambiar(f.codigo, { decision: p.id })} />
