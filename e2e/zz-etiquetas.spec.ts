@@ -47,6 +47,24 @@ test.describe("Etiquetas con código", () => {
     await page.reload();
     await expect(page.getByTestId("lista-etiquetas")).toContainText(sku);
 
+    // con la lista vacía (u otro equipo), aparece entre los que ya tienen código y sale el mismo
+    await page.evaluate(() => localStorage.removeItem("patitos.etiquetas"));
+    await page.reload();
+    const propios = page.getByTestId("con-codigo-propio");
+    await expect(propios).toContainText(codigo);
+    await expect(page.getByTestId("lista-etiquetas")).not.toContainText(sku);
+    await propios.getByLabel("Filtrar los que ya tienen código").fill("peluche masivo uno");
+    await expect(propios.locator("li")).toHaveCount(1);
+    await propios.getByRole("button", { name: /Agregar etiqueta de/ }).click();
+    await expect(page.getByTestId("lista-etiquetas")).toContainText("(interno)");
+    await expect(page.getByTestId("resumen-etiquetas")).not.toContainText("se crea");
+    if (process.env.CAPTURAS) {
+      await propios.getByLabel("Filtrar los que ya tienen código").fill("");
+      await propios.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 80));
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${process.env.CAPTURAS}/4-etiquetas.png` });
+    }
+
     // Consultar precio lo encuentra por el código nuevo
     await page.goto(`${PANEL}/panel/consultar`);
     await page.getByRole("radio", { name: "Sin cámara" }).click();
