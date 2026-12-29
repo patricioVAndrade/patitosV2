@@ -81,6 +81,31 @@ test.describe("Código en la ficha", () => {
     if (process.env.CAPTURAS) { await page.waitForTimeout(3500); await page.screenshot({ path: `${process.env.CAPTURAS}/2-codigo-de-otro.png` }); }
   });
 
+  test("generar un código para el que no trae: queda guardado y aparece en Etiquetas", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await crear(page, `TITERE SIN CODIGO ${n}`);
+    const generar = page.getByRole("button", { name: "No trae código: generar uno" });
+    const seccion = page.getByTestId("codigos").locator("..");
+    if (process.env.CAPTURAS) { await seccion.evaluate((e) => e.scrollIntoView({ block: "center" })); await page.waitForTimeout(3500); await page.screenshot({ path: `${process.env.CAPTURAS}/6-generar.png` }); }
+    await generar.click();
+    const listo = page.getByTestId("codigo-generado");
+    await expect(listo).toContainText("generado y guardado");
+    const codigo = (await listo.textContent())!.match(/20\d{11}/)![0];
+    await expect(page.getByTestId("codigos")).toContainText(codigo);
+    await expect(generar).toBeHidden();
+    if (process.env.CAPTURAS) { await seccion.evaluate((e) => e.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.CAPTURAS}/7-generado.png` }); }
+
+    // ya está guardado, y guardar otros cambios no lo pierde
+    await page.reload();
+    await expect(page.getByTestId("codigos")).toContainText(codigo);
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Cambios guardados ✔")).toBeVisible();
+    await page.goto(enPanel("/panel/etiquetas"));
+    const lista = page.getByTestId("con-codigo-propio");
+    await expect(lista).toContainText("Artículos con código generado");
+    await expect(lista.locator("li").filter({ hasText: `TITERE SIN CODIGO ${n}` })).toContainText(codigo);
+  });
+
   test("factura: avisa antes de cargar si el código de barras ya es de otro artículo", async ({ page }) => {
     test.setTimeout(120_000);
     const barras = verificador(`779${n}0`);

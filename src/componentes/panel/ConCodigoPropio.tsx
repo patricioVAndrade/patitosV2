@@ -48,10 +48,10 @@ export function ConCodigoPropio({ cantidades, version, alAgregar }: {
   const faltan = vistos.filter((a) => !cantidades[a.id]);
 
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
-  if (!datos?.length) return cargando ? <p className="text-sm text-suave">Buscando los que ya tienen código tuyo…</p> : null;
+  if (!datos?.length) return cargando ? <p className="text-sm text-suave">Buscando los artículos con código generado…</p> : null;
   return (
     <section className="tarjeta space-y-2 p-3" data-testid="con-codigo-propio">
-      <h2 className="font-semibold">Ya tienen código tuyo ({datos.length.toLocaleString("es-AR")})</h2>
+      <h2 className="font-semibold">Artículos con código generado ({datos.length.toLocaleString("es-AR")})</h2>
       <p className="text-xs text-suave">Para volver a imprimirlos: sale el mismo código, no se crea otro. Primero, los últimos creados.</p>
       <input value={texto} onChange={(e) => { setTexto(e.target.value); setCuantos(DE_A); }} placeholder="Filtrar esta lista por nombre o código" aria-label="Filtrar los que ya tienen código" className="campo" />
       {vistos.length === 0 ? <p className="py-2 text-sm text-suave">Ninguno con ese nombre o código.</p> : (

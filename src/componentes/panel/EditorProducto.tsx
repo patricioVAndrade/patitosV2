@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
@@ -241,6 +242,24 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     sumar({ codigo: c, tipo: esCodigoDeBarras(c) ? "barras" : "legado", proveedor_id: null });
     avisar(`Código ${c} agregado ✔`, "info");
   }
+  // Sin código de barras (igual que «sin_barras» en la base): se le puede crear uno propio
+  const sinBarras = !codigos.some((c) => c.tipo === "barras" || /^\d{12,14}$/.test(c.codigo));
+  const [generando, setGenerando] = useState(false);
+  const [generado, setGenerado] = useState<string | null>(null);
+  /** El mismo código que crea Etiquetas (20 + número del PB). La base lo guarda en el momento. */
+  async function generarCodigo() {
+    if (!p) return;
+    setGenerando(true);
+    const { data, error } = await supabase.rpc("codigos_etiqueta", { p_productos: [p.id] });
+    setGenerando(false);
+    if (error) return avisar(mensajeError(error), "error");
+    const c = data[0]?.codigo;
+    if (!c) return avisar("No se pudo generar el código: el número que le toca ya lo usa otro artículo.", "error");
+    setCodigos((cs) => (cs.some((x) => x.codigo === c) ? cs : [...cs, { codigo: c, tipo: "barras", proveedor_id: null }]));
+    setCodigoAjeno(null);
+    setGenerado(c);
+  }
+
   // Con la ficha abierta alcanza con pasar el lector: no hace falta tocar ningún campo antes
   useLectorTeclado((c) => { if (!guardando && !escanerAbierto) void agregarCodigo(c); });
 
@@ -528,6 +547,12 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           ))}
           {codigos.length === 0 && <li className="text-sm text-suave">Ninguno (se encuentra por su SKU)</li>}
         </ul>
+        {generado && codigos.some((c) => c.codigo === generado) && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="codigo-generado">
+            <p className="min-w-0 flex-1 basis-52">Código <strong className="font-mono">{generado}</strong> generado y guardado ✔ Ya está en Etiquetas, en «Artículos con código generado».</p>
+            <Link href="/panel/etiquetas" target="_blank" className="btn-claro">Ir a Etiquetas</Link>
+          </div>
+        )}
         {sinGuardarCodigos.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="codigo-sin-guardar">
             <p className="min-w-0 flex-1">
@@ -541,6 +566,11 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
         <button type="button" onClick={() => setEscanerAbierto(true)} className={`w-full py-3 ${codigos.length ? "btn-claro" : "btn-primario"}`}>
           <IconoEscanear className="size-5" /> {codigos.length ? "Escanear otro código" : "Escanear código"}
         </button>
+        {sinBarras && (p ? (
+          <button type="button" onClick={generarCodigo} disabled={generando || guardando} className="btn-claro w-full py-3">
+            {generando ? "Generando…" : "No trae código: generar uno"}
+          </button>
+        ) : <p className="text-xs text-suave">¿No trae código? Guardá el artículo y después vas a poder generarle uno acá.</p>)}
         <div className="flex gap-2">
           <input value={nuevoCodigo} onChange={(e) => setNuevoCodigo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarCodigo(nuevoCodigo); } }}
             data-lector="propio" placeholder="…o escribilo" aria-label="Agregar código" className="campo min-w-0 flex-1 font-mono placeholder:font-sans" />
