@@ -567,10 +567,10 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           <IconoEscanear className="size-5" /> {codigos.length ? "Escanear otro código" : "Escanear código"}
         </button>
         {sinBarras && (p ? (
-          <button type="button" onClick={generarCodigo} disabled={generando || guardando} className="btn-claro w-full py-3">
-            {generando ? "Generando…" : "No trae código: generar uno"}
+          <button type="button" onClick={generarCodigo} disabled={generando || guardando} className="btn w-full bg-sky-700 py-3 text-white hover:bg-sky-800">
+            {generando ? "Generando…" : "Generar código de barras"}
           </button>
-        ) : <p className="text-xs text-suave">¿No trae código? Guardá el artículo y después vas a poder generarle uno acá.</p>)}
+        ) : <p className="text-xs text-suave">Para generarle un código de barras, primero guardá el artículo.</p>)}
         <div className="flex gap-2">
           <input value={nuevoCodigo} onChange={(e) => setNuevoCodigo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarCodigo(nuevoCodigo); } }}
             data-lector="propio" placeholder="…o escribilo" aria-label="Agregar código" className="campo min-w-0 flex-1 font-mono placeholder:font-sans" />

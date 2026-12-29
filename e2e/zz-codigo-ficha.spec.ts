@@ -84,7 +84,7 @@ test.describe("Código en la ficha", () => {
   test("generar un código para el que no trae: queda guardado y aparece en Etiquetas", async ({ page }) => {
     await entrarComoAdmin(page);
     await crear(page, `TITERE SIN CODIGO ${n}`);
-    const generar = page.getByRole("button", { name: "No trae código: generar uno" });
+    const generar = page.getByRole("button", { name: "Generar código de barras" });
     const seccion = page.getByTestId("codigos").locator("..");
     if (process.env.CAPTURAS) { await seccion.evaluate((e) => e.scrollIntoView({ block: "center" })); await page.waitForTimeout(3500); await page.screenshot({ path: `${process.env.CAPTURAS}/6-generar.png` }); }
     await generar.click();
