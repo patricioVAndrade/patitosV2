@@ -1,6 +1,7 @@
 "use client";
 // Imagen para compartir un artículo en Instagram, estados de WhatsApp, etc.
 // Se dibuja en el navegador con los colores y las letras del catálogo; no se sube a ningún lado.
+import type { NombreTemporada } from "./temporada";
 import { moneda } from "./formato";
 import { negocio } from "./negocio";
 
@@ -17,8 +18,9 @@ export type DatosImagen = {
   /** Link corto que se imprime en la imagen ("patitosbebe.com.ar/p/PB-000123"), para historias,
    *  donde el link no viaja con la imagen. Si falta, se imprime solo el sitio. */
   link?: string;
-  /** Versión navideña: luces, nieve, gorrito en el logo, moño en la etiqueta y franja verde. */
-  navidad?: boolean;
+  /** Navidad: luces, nieve, gorrito en el logo, moño en la etiqueta y franja verde.
+   *  Reyes: luces, corona en el logo y franja violeta. */
+  temporada?: NombreTemporada | null;
 };
 
 export const C = {
@@ -181,6 +183,7 @@ export function aJpg(canvas: HTMLCanvasElement, calidad: number): Promise<Blob> 
 }
 
 const PINO = "#136b43";
+const VIOLETA = "#4b2a8c";
 
 /** Lucecitas colgando de un cable, de lado a lado. */
 function luces(ctx: CanvasRenderingContext2D, W: number, y: number, paso: number) {
@@ -234,6 +237,23 @@ function gorro(ctx: CanvasRenderingContext2D, x: number, y: number, ancho: numbe
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(2, 36, 54, 14, 7); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(58, 19, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/** Corona de los Reyes; (x, y) = esquina de arriba a la izquierda. */
+function corona(ctx: CanvasRenderingContext2D, x: number, y: number, ancho: number, giro = -0.35) {
+  const k = ancho / 64;
+  ctx.save();
+  ctx.translate(x + ancho / 2, y + 22 * k);
+  ctx.rotate(giro);
+  ctx.scale(k, k);
+  ctx.translate(-32, -22);
+  ctx.fillStyle = C.patito; ctx.strokeStyle = "#f2b800"; ctx.lineWidth = 2.5; ctx.lineJoin = "round";
+  const p = new Path2D("M9 40 4 13l15 11L32 5l13 19 15-11-5 27Z");
+  ctx.fill(p); ctx.stroke(p);
+  for (const [cx, r, color] of [[20, 3, C.celeste], [32, 4, C.rojo], [44, 3, C.celeste]] as const) {
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, 32, r, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -314,13 +334,15 @@ export async function generarImagen(d: DatosImagen, formato: Formato): Promise<B
   ctx.fillStyle = C.celesteClaro;
   ctx.fillRect(0, 0, W, H);
   const conPrecio = d.precio !== null;
-  const nav = !!d.navidad;
+  const nav = d.temporada === "navidad", rey = d.temporada === "reyes", fiesta = nav || rey;
+  const llamado = nav ? "¡Regalalo esta Navidad!" : rey ? "¡Regalalo para Reyes!" : "Consultanos por WhatsApp";
   if (nav) nieve(ctx, W, H);
   const anchoLogo = (alto: number) => (logo ? (logo.naturalWidth / logo.naturalHeight) * alto : alto * 2);
 
   if (formato === "historia") {
-    if (nav) luces(ctx, W, 0, 120);
-    dibujarLogo(ctx, logo, W / 2, nav ? 100 : 80, 190);
+    if (fiesta) luces(ctx, W, 0, 120);
+    dibujarLogo(ctx, logo, W / 2, fiesta ? 100 : 80, 190);
+    if (rey) corona(ctx, W / 2 - anchoLogo(190) / 2 - 30, 66, 112);
     if (nav) gorro(ctx, W / 2 - anchoLogo(190) / 2 - 34, 62, 120);
     const lado = 900, fx = (W - lado) / 2, fy = 330;
     tarjetaFoto(ctx, foto, fx, fy, lado);
@@ -340,25 +362,26 @@ export async function generarImagen(d: DatosImagen, formato: Formato): Promise<B
     ctx.font = `600 62px ${LECTURA}`;
     const entran = Math.max(1, Math.min(3, Math.floor((H - fh - 40 - y + 62) / 80)));
     for (const l of lineas(ctx, d.nombre, W - 160, entran)) { ctx.fillText(l, W / 2, y); y += 80; }
-    ctx.fillStyle = nav ? PINO : C.patito;
+    ctx.fillStyle = nav ? PINO : rey ? VIOLETA : C.patito;
     ctx.fillRect(0, H - fh, W, fh);
-    ctx.fillStyle = nav ? "#fff" : C.azul;
+    ctx.fillStyle = fiesta ? "#fff" : C.azul;
     ctx.font = `68px ${DISPLAY}`;
-    ctx.fillText(nav ? "¡Regalalo esta Navidad!" : "Consultanos por WhatsApp", W / 2, H - fh + 100);
+    ctx.fillText(llamado, W / 2, H - fh + 100);
     if (d.link) {
-      ctx.fillStyle = nav ? C.patito : C.azul;
+      ctx.fillStyle = fiesta ? C.patito : C.azul;
       ctx.font = `600 ${ajustar(ctx, d.link, W - 120, 44, LECTURA, "600")}px ${LECTURA}`;
       ctx.fillText(d.link, W / 2, H - fh + 172);
       ctx.font = `400 34px ${LECTURA}`;
-      ctx.fillStyle = nav ? "rgb(255 255 255 / 0.85)" : C.gris;
+      ctx.fillStyle = fiesta ? "rgb(255 255 255 / 0.85)" : C.gris;
       ctx.fillText(negocio.direccion.split(",")[0]!, W / 2, H - fh + 232);
     } else {
       ctx.font = `400 40px ${LECTURA}`;
       ctx.fillText(`${d.sitio} · ${negocio.direccion.split(",")[0]}`, W / 2, H - fh + 190);
     }
   } else {
-    if (nav) luces(ctx, W, 0, 108);
-    dibujarLogo(ctx, logo, 60, nav ? 72 : 50, 120, "izquierda");
+    if (fiesta) luces(ctx, W, 0, 108);
+    dibujarLogo(ctx, logo, 60, fiesta ? 72 : 50, 120, "izquierda");
+    if (rey) corona(ctx, 32, 50, 80);
     if (nav) gorro(ctx, 36, 48, 84);
     const lado = 600, fx = 60, fy = 220;
     tarjetaFoto(ctx, foto, fx, fy, lado);
@@ -377,13 +400,13 @@ export async function generarImagen(d: DatosImagen, formato: Formato): Promise<B
     for (const l of lineas(ctx, d.nombre, ancho, 6)) { ctx.fillText(l, cx, y); y += 54; }
     if (conPrecio) etiquetaPrecio(ctx, cx, Math.max(y + 70, fy + 420), d.precio!, d.oferta ? d.precioAnterior : null, 70, nav);
     const fh = 150;
-    ctx.fillStyle = nav ? PINO : C.patito;
+    ctx.fillStyle = nav ? PINO : rey ? VIOLETA : C.patito;
     ctx.fillRect(0, H - fh, W, fh);
-    ctx.fillStyle = nav ? "#fff" : C.azul;
+    ctx.fillStyle = fiesta ? "#fff" : C.azul;
     ctx.textAlign = "center";
     ctx.font = `52px ${DISPLAY}`;
-    ctx.fillText(nav ? "¡Regalalo esta Navidad!" : "Consultanos por WhatsApp", W / 2, H - fh + 72);
-    if (nav) ctx.fillStyle = C.patito;
+    ctx.fillText(llamado, W / 2, H - fh + 72);
+    if (fiesta) ctx.fillStyle = C.patito;
     ctx.font = `${d.link ? 600 : 400} ${ajustar(ctx, d.link ?? d.sitio, W - 100, 32, LECTURA, d.link ? "600" : "400")}px ${LECTURA}`;
     ctx.fillText(d.link ?? d.sitio, W / 2, H - fh + 120);
   }
