@@ -19,8 +19,8 @@ export function Guirnalda() {
   return <div className="guirnalda" aria-hidden />;
 }
 
-/** Sobre con corazón, para el botón de la cartita. */
-function Sobre({ className }: { className?: string }) {
+/** Sobre, para el botón de la cartita. */
+export function Sobre({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
       <rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="m3 6 9 7 9-7" />

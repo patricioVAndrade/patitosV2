@@ -1,6 +1,8 @@
 import Link from "@/componentes/tienda/Enlace";
 import { ajustesWeb } from "@/lib/tienda/web";
 import { Acebo, HeroNavidad } from "@/componentes/tienda/Navidad";
+import { Corona, HeroReyes } from "@/componentes/tienda/Reyes";
+import type { NombreTemporada } from "@/lib/temporada";
 import {
   buscarCatalogo, categoriasConArticulos, categoriasConFoto, marcasConArticulos, novedades, ofertas, POR_PAGINA, type FiltrosCatalogo,
 } from "@/lib/catalogo";
@@ -9,6 +11,7 @@ import { ListaProductos } from "./ListaProductos";
 import { TarjetaProducto } from "./TarjetaProducto";
 import { Estante } from "./Estante";
 
+const TITULO_NUEVOS = { navidad: "Lo nuevo para Navidad", reyes: "Lo nuevo para Reyes" };
 const cantidad = (n: number) => `${n.toLocaleString("es-AR")} artículo${n === 1 ? "" : "s"}`;
 
 /** Inicio sin filtros: vidriera (recién llegados → ofertas → categorías → todo). Con filtros: resultados. */
@@ -29,16 +32,17 @@ async function Portada() {
 
   return (
     <>
-      {web.navidad && <HeroNavidad />}
+      {web.temporada === "navidad" && <HeroNavidad />}
+      {web.temporada === "reyes" && <HeroReyes />}
       {nuevos.length > 0 && (
         <section aria-labelledby="t-nuevos" className="seccion-nuevos bg-celeste-claro">
           <div className="mx-auto max-w-6xl px-4 pb-8 pt-7 sm:pb-10 sm:pt-9">
             <Encabezado
               id="t-nuevos"
-              titulo={web.navidad ? "Lo nuevo para Navidad" : "Recién llegados"}
-              bajada={web.navidad ? "Lo último que llegó al local para estas fiestas." : "Lo último que entró al local."}
+              titulo={web.temporada ? TITULO_NUEVOS[web.temporada] : "Recién llegados"}
+              bajada={web.temporada === "reyes" ? "Lo último que llegó al local, listo para los zapatitos." : web.temporada ? "Lo último que llegó al local para estas fiestas." : "Lo último que entró al local."}
               link={{ href: "/?f=nuevos", texto: "Ver todos" }}
-              adorno={web.navidad}
+              adorno={web.temporada}
             />
             <Estante items={nuevos} prioridad etiqueta="Recién llegados" />
           </div>
@@ -105,7 +109,7 @@ async function Portada() {
 async function Resultados({ filtros, tituloFijo }: { filtros: FiltrosCatalogo; tituloFijo?: string }) {
   const [{ items, total, exactos, corregida }, categorias, web] = await Promise.all([buscarCatalogo(filtros), categoriasConArticulos(), ajustesWeb()]);
   const categoria = categorias.find((c) => c.slug === filtros.categoria)?.nombre;
-  const titulo = tituloFijo ?? (filtros.filtro === "ofertas" ? "Ofertas" : filtros.filtro === "nuevos" ? (web.navidad ? "Lo nuevo para Navidad" : "Recién llegados") : categoria ?? "Catálogo");
+  const titulo = tituloFijo ?? (filtros.filtro === "ofertas" ? "Ofertas" : filtros.filtro === "nuevos" ? (web.temporada ? TITULO_NUEVOS[web.temporada] : "Recién llegados") : categoria ?? "Catálogo");
   // "pelpta" no está tal cual, pero "pelota" sí: se avisa qué se buscó en realidad
   const corregido = filtros.q && total > 0 && exactos === 0 && corregida ? corregida : null;
   const detalle = [
@@ -129,9 +133,9 @@ async function Resultados({ filtros, tituloFijo }: { filtros: FiltrosCatalogo; t
         <div className="rounded-[1.25rem] border-2 border-dashed border-linea px-6 py-12 text-center">
           <p className="text-lg font-bold">No encontramos {filtros.q ? `“${filtros.q}”` : "artículos acá"}.</p>
           <p className="mt-1 text-gris">Probá con otra palabra, o preguntanos por WhatsApp: muchas cosas no llegan a estar en la web.</p>
-          {web.navidad && filtros.q && (
+          {web.temporada && filtros.q && (
             <Link href={`/cartita?deseo=${encodeURIComponent(filtros.q)}`} className="mx-auto mt-5 flex w-fit items-center gap-2 rounded-full bg-rojo-texto px-5 py-3 font-bold text-white transition hover:brightness-110">
-              ¿Es para Navidad? Pedíselo a Papá Noel en tu cartita
+              {web.temporada === "reyes" ? "¿Es para Reyes? Pedíselo a los Reyes Magos en tu cartita" : "¿Es para Navidad? Pedíselo a Papá Noel en tu cartita"}
             </Link>
           )}
           <Link href="/" className="mt-4 inline-block font-bold underline decoration-2 underline-offset-4">Ver todo el catálogo</Link>
@@ -150,11 +154,11 @@ async function Resultados({ filtros, tituloFijo }: { filtros: FiltrosCatalogo; t
   );
 }
 
-function Encabezado({ id, titulo, bajada, link, adorno = false }: { id: string; titulo: string; bajada?: string; link?: { href: string; texto: string }; adorno?: boolean }) {
+function Encabezado({ id, titulo, bajada, link, adorno = null }: { id: string; titulo: string; bajada?: string; link?: { href: string; texto: string }; adorno?: NombreTemporada | null }) {
   return (
     <div className="mb-5 flex items-end justify-between gap-4">
       <div>
-        <h2 id={id} className="titulo-seccion">{adorno && <Acebo className="mr-1.5 inline-block h-[0.8em] w-auto align-[-0.05em]" />}{titulo}</h2>
+        <h2 id={id} className="titulo-seccion">{adorno === "navidad" && <Acebo className="mr-1.5 inline-block h-[0.8em] w-auto align-[-0.05em]" />}{adorno === "reyes" && <Corona className="mr-2 inline-block h-[0.8em] w-auto align-[-0.05em]" />}{titulo}</h2>
         {bajada && <p className="mt-1 text-gris">{bajada}</p>}
       </div>
       {link && (

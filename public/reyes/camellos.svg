@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250">
+  <!-- Los tres Reyes Magos en camello siguiendo la estrella (dibujo propio) -->
+  <path d="M372 42 Q300 2 214 14 Q292 18 366 56 Z" fill="#ffe500" opacity="0.28"/>
+  <path d="M370 46 Q312 22 254 30 Q316 34 368 54 Z" fill="#fff6b8" opacity="0.5"/>
+  <circle cx="384" cy="46" r="30" fill="#ffe500" opacity="0.16"/>
+  <path d="m384 16 7.500 20.500 21.500.8-17 13.300 6 20.900-18-12-18 12 6-20.900-17-13.300 21.500-.8Z" fill="#ffe500" stroke="#f2b800" stroke-width="2" stroke-linejoin="round"/>
+  <path d="m60 26 2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500Z M178 40 l2 4.500 4.500 2-4.500 2-2 4.500-2-4.500-4.500-2 4.500-2Z" fill="#fff"/>
+  <path d="M2 228 Q60 196 150 208 T300 204 Q400 200 438 226 Q330 246 220 244 T2 228 Z" fill="#e2b56f"/>
+  <g transform="translate(278 82) scale(0.98)">
+    <g id="camello">
+      <path d="M30 88 L22 132 M80 88 L88 132" stroke="#a87945" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path d="M40 90 L42 134 M70 90 L66 134" stroke="#c99659" stroke-width="8.5" stroke-linecap="round" fill="none"/>
+      <path d="M15 74 Q4 84 8 98" stroke="#a87945" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="8" cy="100" r="4" fill="#7a4a2a"/>
+      <path d="M12 80 Q12 62 30 60 Q40 38 52 38 Q66 38 74 60 Q86 62 92 72 Q100 74 101 62 L103 42 Q104 32 114 31 L130 34 Q139 37 137 43 Q135 49 125 48 L117 50 L115 72 Q112 98 86 98 L32 98 Q12 98 12 80 Z" fill="#c99659"/>
+      <path d="M107 34 L104 24 L113 30 Z" fill="#a87945"/>
+      <circle cx="118" cy="38" r="2.2" fill="#1f2a44"/><path d="M118 34 Q121 32 124 35" stroke="#7a4a2a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M127 44 Q131 46 135 43" stroke="#7a4a2a" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      <path d="M116 31.500 L114 49 M124 34 L122 48" stroke="#ffe500" stroke-width="2.6" fill="none"/>
+      <path d="M115 46 Q96 64 72 50" stroke="#ffe500" stroke-width="2" fill="none"/>
+      <path d="M100 60 L117 62" stroke="#e8444b" stroke-width="5" stroke-linecap="round"/><circle cx="109" cy="67" r="3.4" fill="#ffe500"/>
+    </g>
+    <g><path d="M30 52 Q52 40 75 52 L80 86 Q54 94 26 86 Z" fill="#00a5a4"/>
+      <path d="M26 86 Q54 94 80 86" stroke="#ffe500" stroke-width="4" stroke-dasharray="3 3" fill="none"/>
+      <path d="M52 20 Q34 24 32 60 Q30 70 26 76 Q44 82 58 76 L70 72 Q72 34 52 20 Z" fill="#e8444b"/>
+      <path d="M40 30 Q30 50 26 76 L36 78 Q36 50 46 28 Z" fill="#c8243a"/>
+      <path d="M40 29 Q52 40 64 29" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <circle cx="52" cy="13" r="12.5" fill="#f6c9a8"/>
+      <path d="M40 14 Q39 34 52 35 Q65 34 64 14 Q58 23 52 21 Q46 23 40 14 Z" fill="#ffffff"/>
+      <circle cx="48" cy="12" r="1.7" fill="#1f2a44"/><circle cx="57" cy="12" r="1.7" fill="#1f2a44"/>
+      <path d="M39 5 L36 -12 L45 -5 L52 -16 L59 -5 L68 -12 L65 5 Q52 9 39 5 Z" fill="#ffe500" stroke="#f2b800" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="52" cy="0" r="2.6" fill="#e8444b"/><circle cx="43.5" cy="0" r="1.8" fill="#00cccb"/><circle cx="60.5" cy="0" r="1.8" fill="#00cccb"/>
+      <rect x="66" y="36" width="20" height="17" rx="3" fill="#ffe500"/><rect x="74" y="36" width="4.5" height="17" fill="#e8444b"/>
+      <path d="M76 36 Q66 26 67 34 Z M76 36 Q86 26 85 34 Z" fill="#e8444b" stroke="#e8444b" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M56 44 Q62 54 72 51" stroke="#e8444b" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="74" cy="51" r="4.2" fill="#f6c9a8"/></g>
+  </g>
+  <g transform="translate(143 86) scale(0.98)">
+    <use href="#camello"/>
+    <g><path d="M30 52 Q52 40 75 52 L80 86 Q54 94 26 86 Z" fill="#e8444b"/>
+      <path d="M26 86 Q54 94 80 86" stroke="#ffe500" stroke-width="4" stroke-dasharray="3 3" fill="none"/>
+      <path d="M52 20 Q34 24 32 60 Q30 70 26 76 Q44 82 58 76 L70 72 Q72 34 52 20 Z" fill="#1f9a5c"/>
+      <path d="M40 30 Q30 50 26 76 L36 78 Q36 50 46 28 Z" fill="#136b43"/>
+      <path d="M40 29 Q52 40 64 29" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <circle cx="52" cy="13" r="12.5" fill="#f3bf98"/>
+      <path d="M40 14 Q39 34 52 35 Q65 34 64 14 Q58 23 52 21 Q46 23 40 14 Z" fill="#a5562b"/>
+      <circle cx="48" cy="12" r="1.7" fill="#1f2a44"/><circle cx="57" cy="12" r="1.7" fill="#1f2a44"/>
+      <path d="M39 5 L36 -12 L45 -5 L52 -16 L59 -5 L68 -12 L65 5 Q52 9 39 5 Z" fill="#ffe500" stroke="#f2b800" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="52" cy="0" r="2.6" fill="#e8444b"/><circle cx="43.5" cy="0" r="1.8" fill="#00cccb"/><circle cx="60.5" cy="0" r="1.8" fill="#00cccb"/>
+      <rect x="66" y="36" width="20" height="17" rx="3" fill="#00cccb"/><rect x="74" y="36" width="4.5" height="17" fill="#ffffff"/>
+      <path d="M76 36 Q66 26 67 34 Z M76 36 Q86 26 85 34 Z" fill="#ffffff" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M56 44 Q62 54 72 51" stroke="#1f9a5c" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="74" cy="51" r="4.2" fill="#f3bf98"/></g>
+  </g>
+  <g transform="translate(8 90) scale(0.98)">
+    <use href="#camello"/>
+    <g><path d="M30 52 Q52 40 75 52 L80 86 Q54 94 26 86 Z" fill="#f2b800"/>
+      <path d="M26 86 Q54 94 80 86" stroke="#ffe500" stroke-width="4" stroke-dasharray="3 3" fill="none"/>
+      <path d="M52 20 Q34 24 32 60 Q30 70 26 76 Q44 82 58 76 L70 72 Q72 34 52 20 Z" fill="#8a4fc4"/>
+      <path d="M40 30 Q30 50 26 76 L36 78 Q36 50 46 28 Z" fill="#6a35a0"/>
+      <path d="M40 29 Q52 40 64 29" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <circle cx="52" cy="13" r="12.5" fill="#7b4a2d"/>
+      <path d="M47 19 Q52 24 57 19" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <circle cx="48" cy="12" r="1.7" fill="#1f2a44"/><circle cx="57" cy="12" r="1.7" fill="#1f2a44"/>
+      <path d="M39 5 L36 -12 L45 -5 L52 -16 L59 -5 L68 -12 L65 5 Q52 9 39 5 Z" fill="#ffe500" stroke="#f2b800" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="52" cy="0" r="2.6" fill="#e8444b"/><circle cx="43.5" cy="0" r="1.8" fill="#00cccb"/><circle cx="60.5" cy="0" r="1.8" fill="#00cccb"/>
+      <rect x="66" y="36" width="20" height="17" rx="3" fill="#e8444b"/><rect x="74" y="36" width="4.5" height="17" fill="#ffe500"/>
+      <path d="M76 36 Q66 26 67 34 Z M76 36 Q86 26 85 34 Z" fill="#ffe500" stroke="#ffe500" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M56 44 Q62 54 72 51" stroke="#8a4fc4" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="74" cy="51" r="4.2" fill="#7b4a2d"/></g>
+  </g>
+  <path d="M2 228 Q90 212 200 224 T438 226 Q330 248 220 246 T2 228 Z" fill="#f0cd8c"/>
+</svg>

@@ -2,11 +2,12 @@
 import Link from "@/componentes/tienda/Enlace";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
+import type { NombreTemporada } from "@/lib/temporada";
 
 type Cat = { slug: string; nombre: string };
 
 /** Fila de categorías debajo del encabezado. Marca la actual y conserva la búsqueda. */
-export function NavCategorias({ categorias, hayOfertas, hayNovedades, navidad = false }: { categorias: Cat[]; hayOfertas: boolean; hayNovedades: boolean; navidad?: boolean }) {
+export function NavCategorias({ categorias, hayOfertas, hayNovedades, temporada = null }: { categorias: Cat[]; hayOfertas: boolean; hayNovedades: boolean; temporada?: NombreTemporada | null }) {
   const ruta = usePathname();
   const params = useSearchParams();
   const q = params.get("q");
@@ -35,15 +36,15 @@ export function NavCategorias({ categorias, hayOfertas, hayNovedades, navidad = 
 
   return (
     <nav aria-label="Categorías" className="border-b-2 border-linea bg-white">
-      <div ref={fila} className={`estante mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-2.5 ${navidad ? "pt-7" : "pt-2.5"}`}>
+      <div ref={fila} className={`estante mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-2.5 ${temporada ? "pt-7" : "pt-2.5"}`}>
         <Link href={conQ("/")} className={clase(enInicio && !f)} aria-current={enInicio && !f ? "page" : undefined}>Inicio</Link>
-        {navidad && (
+        {temporada && (
           <Link href="/cartita" className={ruta === "/cartita" ? "chip-tienda chip-tienda-activo" : "chip-tienda border-rojo text-rojo-texto hover:border-rojo-texto"} aria-current={ruta === "/cartita" ? "page" : undefined}>
-            Cartita para Papá Noel
+            {temporada === "reyes" ? "Cartita para los Reyes" : "Cartita para Papá Noel"}
           </Link>
         )}
         {hayOfertas && <Link href={conQ("/", "ofertas")} className={clase(enInicio && f === "ofertas")}>Ofertas</Link>}
-        {hayNovedades && <Link href={conQ("/", "nuevos")} className={clase(enInicio && f === "nuevos")}>{navidad ? "Lo nuevo" : "Recién llegados"}</Link>}
+        {hayNovedades && <Link href={conQ("/", "nuevos")} className={clase(enInicio && f === "nuevos")}>{temporada ? "Lo nuevo" : "Recién llegados"}</Link>}
         {categorias.map((c) => {
           const activo = ruta === `/c/${c.slug}`;
           return (

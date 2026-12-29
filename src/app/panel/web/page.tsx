@@ -6,15 +6,21 @@ import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { ErrorCarga } from "@/componentes/panel/ErrorCarga";
 import { mensajeError } from "@/lib/errores";
 import { env } from "@/lib/env";
-import { AVISO_INICIAL, avisoVigente, esNavidad, leerAjustes, type AjustesTemporada, type AvisoWeb, type ModoTemporada } from "@/lib/temporada";
+import { AVISO_INICIAL, avisoVigente, leerAjustes, temporadaDeHoy, type AjustesTemporada, type AvisoWeb, type FechasTemporada, type ModoTemporada, type NombreTemporada } from "@/lib/temporada";
 
 const MODOS: { v: ModoTemporada; t: string; d: string }[] = [
   { v: "auto", t: "Por fechas", d: "Se prende y se apaga sola" },
   { v: "si", t: "Siempre", d: "Prendida ahora" },
   { v: "no", t: "Apagada", d: "Sin decoración" },
 ];
+const TEMPORADAS: { v: NombreTemporada; t: string; d: string }[] = [
+  { v: "reyes", t: "👑 Decoración de Reyes", d: "Los tres Reyes en camello en la portada, coronita en el logo, luces y la cartita para los Reyes Magos." },
+  { v: "navidad", t: "🎄 Decoración de Navidad", d: "Guirnalda de luces, gorrito en el logo, portada con Papá Noel y la cartita para él." },
+];
+const HOY_SE_VE = { reyes: "Hoy la web se ve con la decoración de Reyes.", navidad: "Hoy la web se ve con decoración navideña." };
 const EJEMPLOS = [
   "24 y 31 de diciembre abrimos de 9 a 13 h. ¡Felices fiestas!",
+  "5 de enero: abrimos hasta más tarde para ayudar a los Reyes Magos.",
   "En diciembre abrimos también los domingos de 17 a 21 h.",
 ];
 // "12-01" ↔ "2026-12-01" para usar el selector de fecha
@@ -36,9 +42,14 @@ export default function PaginaWeb() {
 
   if (error && !datos) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!temporada) return <p className="text-suave">Cargando…</p>;
-  const n = temporada.navidad;
-  const cambiarN = (c: Partial<typeof n>) => setTemporada({ navidad: { ...n, ...c } });
-  const prendida = esNavidad(temporada);
+  const hoyVa = temporadaDeHoy(temporada);
+  const cambiar = (cual: NombreTemporada, c: Partial<FechasTemporada>) => {
+    const nueva = { ...temporada, [cual]: { ...temporada[cual], ...c } };
+    // solo una puede estar en "Siempre": la otra vuelve a ir por fechas
+    const otra: NombreTemporada = cual === "reyes" ? "navidad" : "reyes";
+    if (c.modo === "si" && nueva[otra].modo === "si") nueva[otra] = { ...nueva[otra], modo: "auto" };
+    setTemporada(nueva);
+  };
   const vigente = avisoVigente(aviso);
 
   async function guardar() {
@@ -51,32 +62,41 @@ export default function PaginaWeb() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Ajustes Navidad</h1>
+      <h1 className="text-xl font-semibold">Temporadas y aviso</h1>
 
-      <section className="tarjeta space-y-3 p-4">
-        <h2 className="font-semibold">🎄 Decoración de Navidad</h2>
-        <p className="text-sm text-suave">Guirnalda de luces, gorrito en el logo, portada navideña con el arbolito y la cartita para Papá Noel.</p>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Decoración de Navidad">
-          {MODOS.map((m) => (
-            <button key={m.v} type="button" role="radio" aria-checked={n.modo === m.v} onClick={() => cambiarN({ modo: m.v })}
-              className={`rounded-xl border p-2 text-left text-sm ${n.modo === m.v ? "border-coral bg-coral/10" : "border-borde bg-white"}`}>
-              <span className="block font-medium">{m.t}</span>
-              <span className="block text-xs text-suave">{m.d}</span>
-            </button>
-          ))}
-        </div>
-        {n.modo === "auto" && (
-          <div className="grid grid-cols-2 gap-3">
-            <label><span className="etiqueta-campo">Desde</span>
-              <input type="date" className="campo" value={conAnio(n.desde)} onChange={(e) => e.target.value && cambiarN({ desde: sinAnio(e.target.value) })} /></label>
-            <label><span className="etiqueta-campo">Hasta</span>
-              <input type="date" className="campo" value={conAnio(n.hasta)} onChange={(e) => e.target.value && cambiarN({ hasta: sinAnio(e.target.value) })} /></label>
-          </div>
-        )}
-        <p className={`rounded-xl px-3 py-2 text-sm ${prendida ? "bg-emerald-50 text-emerald-800" : "bg-crema text-suave"}`}>
-          {prendida ? "Hoy la web se ve con decoración navideña." : "Hoy la web se ve normal."} {n.modo === "auto" && "Se repite todos los años en esas fechas."}
-        </p>
-      </section>
+      <p className={`rounded-xl px-3 py-2 text-sm ${hoyVa ? "bg-emerald-50 text-emerald-800" : "bg-crema text-suave"}`} data-testid="hoy-se-ve">
+        {hoyVa ? HOY_SE_VE[hoyVa] : "Hoy la web se ve normal."}
+      </p>
+
+      {TEMPORADAS.map(({ v, t, d }) => {
+        const n = temporada[v];
+        return (
+          <section key={v} className="tarjeta space-y-3 p-4" data-testid={`temporada-${v}`}>
+            <h2 className="font-semibold">{t}</h2>
+            <p className="text-sm text-suave">{d}</p>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t}>
+              {MODOS.map((m) => (
+                <button key={m.v} type="button" role="radio" aria-checked={n.modo === m.v} onClick={() => cambiar(v, { modo: m.v })}
+                  className={`rounded-xl border p-2 text-left text-sm ${n.modo === m.v ? "border-coral bg-coral/10" : "border-borde bg-white"}`}>
+                  <span className="block font-medium">{m.t}</span>
+                  <span className="block text-xs text-suave">{m.d}</span>
+                </button>
+              ))}
+            </div>
+            {n.modo === "auto" && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <label><span className="etiqueta-campo">Desde</span>
+                    <input type="date" className="campo" value={conAnio(n.desde)} onChange={(e) => e.target.value && cambiar(v, { desde: sinAnio(e.target.value) })} /></label>
+                  <label><span className="etiqueta-campo">Hasta</span>
+                    <input type="date" className="campo" value={conAnio(n.hasta)} onChange={(e) => e.target.value && cambiar(v, { hasta: sinAnio(e.target.value) })} /></label>
+                </div>
+                <p className="text-sm text-suave">Se repite todos los años en esas fechas (el año no importa).</p>
+              </>
+            )}
+          </section>
+        );
+      })}
 
       <section className="tarjeta space-y-3 p-4">
         <h2 className="font-semibold">📣 Aviso arriba de la web</h2>
@@ -99,7 +119,7 @@ export default function PaginaWeb() {
         {aviso.texto.trim() && (
           <div>
             <p className="etiqueta-campo">Así se ve {vigente ? "(se muestra hoy)" : "(hoy no se muestra por las fechas)"}</p>
-            <div className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-white ${prendida ? "bg-[#136b43]" : "bg-[#1f2a44]"}`}>
+            <div className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-white ${hoyVa === "navidad" ? "bg-[#136b43]" : hoyVa === "reyes" ? "bg-[#4b2a8c]" : "bg-[#1f2a44]"}`}>
               <span className="text-[#ffe500]">★</span>{aviso.texto}
             </div>
           </div>
