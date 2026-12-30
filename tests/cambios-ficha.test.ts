@@ -4,7 +4,7 @@ import { cambiosDeFicha, type Ficha } from "@/lib/cambiosFicha";
 const base: Ficha = {
   nombre: "CAMION ROJO", variantes: "", descripcion: "", categoriaId: 1, marcaId: null, proveedorId: 1, costo: "750", precio: "1500", precioAnterior: "",
   mostrarPrecio: false, enOferta: false, estado: "publicado", disponibilidad: "disponible", nuevoHasta: "2027-01-15", edadDesde: "", edadHasta: "",
-  codigos: ["111"], codigoEscrito: "", etiquetas: [1], fotos: ["a", "b"],
+  codigos: ["111"], codigoEscrito: "", notaEscrita: "", etiquetas: [1], fotos: ["a", "b"],
 };
 const nombres = {
   categorias: [{ id: 1, nombre: "Varios" }, { id: 2, nombre: "Rodados" }], marcas: [{ id: 5, nombre: "DURAVIT" }], proveedores: [{ id: 1, nombre: "Coronel" }],
@@ -31,6 +31,7 @@ describe("cambios sin guardar de la ficha", () => {
     expect(ver({ fotos: ["b", "c", "d"] })).toEqual(["Fotos: 2 nuevas y 1 quitada"]);
     expect(ver({ fotos: ["b", "a"] })).toEqual(["Fotos: otro orden"]);
     expect(ver({ codigos: ["222"], codigoEscrito: "33" })).toEqual(["Código para agregar: 222", "Código para quitar: 111", "Código escrito sin agregar: 33"]);
+    expect(ver({ notaEscrita: " falta una caja " })).toEqual(["Nota sin agregar: falta una caja"]);
     expect(ver({ etiquetas: [2] })).toEqual(["Etiqueta para agregar: Reyes", "Etiqueta para quitar: Navidad"]);
   });
 });

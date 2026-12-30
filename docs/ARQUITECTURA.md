@@ -31,6 +31,7 @@ productos ─┬─< codigos            (barras / proveedor / legado: todos encu
   │ sku    ├─< imagenes           (varias, ordenadas; la primera es la principal)
   │        ├─< producto_etiquetas >─ etiquetas   (campañas: Día del Niño, Navidad…)
   │        ├─1 productos_privado  (costo: lo ve el personal, nunca el público)
+  │        ├─< notas_articulo     (internas del personal, como tickets: se toman y se resuelven)
   │        ├─< historial_precios  (cada cambio de precio, con el ajuste masivo que lo causó)
   │        └─< movimientos_stock  (etapa 2)
   ├─> categorias

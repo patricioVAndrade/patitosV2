@@ -49,6 +49,23 @@ function GuardadosParaClientes() {
   );
 }
 
+/** Notas internas de artículos que siguen pendientes. */
+function NotasPendientes() {
+  const { datos } = useCargar(async () => (await supabaseNavegador().from("notas_articulo").select("tomada_en").is("resuelta_en", null)).data);
+  const n = datos?.length;
+  if (!n) return null;
+  const libres = datos.filter((x) => !x.tomada_en).length;
+  return (
+    <Link href="/panel/notas" className="tarjeta flex items-center gap-3 p-4 hover:border-coral" data-testid="aviso-notas">
+      <span className="text-2xl" aria-hidden>📝</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{n === 1 ? "1 nota pendiente" : `${n} notas pendientes`}</span>
+        <span className="block text-sm text-suave">{!libres ? "Ya las tomó alguien" : libres === n ? "Sin tomar todavía" : `${libres} sin tomar`}</span>
+      </span>
+    </Link>
+  );
+}
+
 /** Cuánta gente hay ahora en la web (se actualiza cada 30 s). */
 function EnLaWeb() {
   const [n, setN] = useState<number | null>(null);
@@ -129,6 +146,7 @@ function Inicio() {
       <EnLaWeb />
       <AvisoFotosCoronel />
       <GuardadosParaClientes />
+      <NotasPendientes />
       {!!aRevisar && (
         <Link href="/panel/revisar" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral">
           <span className="text-2xl" aria-hidden>🔎</span>

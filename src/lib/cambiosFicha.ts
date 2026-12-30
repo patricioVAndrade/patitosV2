@@ -23,6 +23,8 @@ export interface Ficha {
   codigos: string[];
   /** Escrito en el casillero de códigos, sin tocar «Agregar» */
   codigoEscrito: string;
+  /** Nota interna escrita, sin tocar «Agregar nota» */
+  notaEscrita: string;
   etiquetas: number[];
   /** Una clave por foto, en orden */
   fotos: string[];
@@ -78,6 +80,7 @@ export function cambiosDeFicha(antes: Ficha, ahora: Ficha, n: NombresFicha): Cam
 
   listas("Código", antes.codigos, ahora.codigos);
   if (ahora.codigoEscrito.trim()) r.push({ campo: "Código escrito sin agregar", ahora: ahora.codigoEscrito.trim() });
+  if (ahora.notaEscrita.trim()) r.push({ campo: "Nota sin agregar", ahora: corto(ahora.notaEscrita.trim()) });
   comparar("Categoría", nombreDe(n.categorias, antes.categoriaId), nombreDe(n.categorias, ahora.categoriaId));
   comparar("Marca", nombreDe(n.marcas, antes.marcaId), nombreDe(n.marcas, ahora.marcaId));
   comparar("Proveedor", nombreDe(n.proveedores, antes.proveedorId), nombreDe(n.proveedores, ahora.proveedorId));

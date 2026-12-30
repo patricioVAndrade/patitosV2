@@ -106,6 +106,10 @@ export type HistorialPrecio = {
 
 export type ProductoPrivado = { producto_id: string; costo: number | null; notas: string | null; actualizado: string }
 
+type FilaNota = { id: number; producto_id: string; texto: string; creado: string; creado_por: string | null; tomada_en: string | null; tomada_por: string | null; resuelta_en: string | null; resuelta_por: string | null }
+/** Nota interna de un artículo, como un ticket: cualquiera del personal la toma y la resuelve. `resuelta_en` null = pendiente. */
+export type NotaArticulo = Omit<FilaNota, "resuelta_por"> & { sku: string; nombre: string; ruta_thumb: string | null; escribio: string | null; tomo: string | null; resolvio: string | null }
+
 export type ItemCatalogo = {
   id: string;
   sku: string;
@@ -172,6 +176,7 @@ export type Database = {
       historial: Tabla<Historial, "usuario" | "tabla" | "accion">;
       historial_precios: Tabla<HistorialPrecio, "producto_id">;
       productos_privado: Tabla<ProductoPrivado, "producto_id">;
+      notas_articulo: Tabla<FilaNota, "producto_id" | "texto">;
       config: Tabla<{ clave: string; valor: Json; descripcion: string | null }, "clave" | "valor">;
       ajustes_precio: Tabla<AjustePrecio, "descripcion" | "criterio" | "porcentaje">;
       formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
@@ -253,6 +258,8 @@ export type Database = {
       anular_venta: { Args: { p_id: number }; Returns: null };
       ventas_del_dia: { Args: { p_dia?: string | null }; Returns: VentasDelDia };
       ventas_periodo: { Args: { p_desde: string; p_hasta: string }; Returns: VentasPeriodo };
+      notas_lista: { Args: { p_resueltas?: boolean; p_producto?: string }; Returns: NotaArticulo[] };
+      cambiar_nota: { Args: { p_id: number; p_accion: "tomar" | "soltar" | "resolver" | "reabrir" }; Returns: undefined };
       guardados_lista: { Args: { p_cerrados?: boolean }; Returns: Guardado[] };
       guardados_resumen: { Args: Record<string, never>; Returns: { abiertos: number; hoy: number; vencidos: number } };
       guardados_de_producto: { Args: { p_producto: string }; Returns: number };

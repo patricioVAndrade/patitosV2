@@ -17,6 +17,7 @@ export function herramientasPanel(perfil: Perfil) {
     { href: "/panel/coronel", texto: "Coronel", Icono: IconoAjustePrecio, detalle: "Revisar costos, vincular y agregar por código" },
     { href: "/panel/dyg", texto: "DyG", Icono: IconoAjustePrecio, detalle: "Revisar costos, vincular y agregar por código" },
     { href: "/panel/guardados", texto: "Guardados para clientes", Icono: IconoReloj, detalle: "Lo que se apartó y pasan a buscar después" },
+    { href: "/panel/notas", texto: "Notas internas", Icono: IconoCompletar, detalle: "Faltantes y pendientes de cada artículo, para que los tome cualquiera" },
     { href: "/panel/escanear-codigos", texto: "Escanear códigos que faltan", Icono: IconoEscanear, detalle: "Los que no tienen código de barras, de a uno, para escanearlos en el estante" },
     { href: "/panel/etiquetas", texto: "Etiquetas con código", Icono: IconoEtiqueta, detalle: "Código de barras para los que no traen, listo para imprimir" },
     { href: "/panel/gondola", texto: "Carteles de precio", Icono: IconoEtiqueta, detalle: "Cartelitos con el precio grande, para los portaprecios" },

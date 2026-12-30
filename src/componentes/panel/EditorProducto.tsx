@@ -19,6 +19,7 @@ import { CompartirImagen } from "./CompartirImagen";
 import { AvisoRepetidos } from "./AvisoRepetidos";
 import { SelectorMarca } from "./SelectorMarca";
 import { CambiosArticulo } from "@/componentes/panel/CambiosArticulo";
+import { NotasArticulo } from "./NotasArticulo";
 import { VisorFoto } from "./VisorFoto";
 import { useSalidaSinGuardar } from "./useSalidaSinGuardar";
 import { IconoBasura, IconoCamara, IconoEscanear, IconoFlechaDer, IconoFlechaIzq, IconoFotos } from "@/componentes/ui/Iconos";
@@ -87,6 +88,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [edadHasta, setEdadHasta] = useState(b?.edad_hasta_meses?.toString() ?? "");
   const [codigos, setCodigos] = useState<CodigoEd[]>(iniciales.codigos);
   const [nuevoCodigo, setNuevoCodigo] = useState("");
+  const [nota, setNota] = useState("");
+  const [versionNotas, setVersionNotas] = useState(0);
   const [etiquetas, setEtiquetas] = useState<number[]>(iniciales.etiquetas);
   const [costo, setCosto] = useState(iniciales.costo?.toString() ?? "");
   const [fotos, setFotos] = useState<FotoEd[]>(iniciales.imagenes.map((i) => ({ clave: i.ruta_thumb, existente: { ruta_thumb: i.ruta_thumb, ruta_full: i.ruta_full, ancho: i.ancho ?? 0, alto: i.alto ?? 0 } })));
@@ -117,7 +120,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   // Lo que hay en la pantalla contra lo último guardado (o lo que vino completado, si es nuevo)
   const ficha: Ficha = {
     nombre, variantes, descripcion, categoriaId, marcaId, proveedorId, costo, precio, precioAnterior, mostrarPrecio, enOferta,
-    estado, disponibilidad, nuevoHasta, edadDesde, edadHasta, codigos: codigos.map((c) => c.codigo), codigoEscrito: nuevoCodigo,
+    estado, disponibilidad, nuevoHasta, edadDesde, edadHasta, codigos: codigos.map((c) => c.codigo), codigoEscrito: nuevoCodigo, notaEscrita: nota,
     etiquetas, fotos: fotos.map((f) => f.clave),
   };
   const [guardada, setGuardada] = useState<Ficha>(ficha);
@@ -330,12 +333,20 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       if (data.fotos_quitadas.length) await borrarFotos(supabase, data.fotos_quitadas);
       // huellas de las fotos nuevas, para detectar repetidos (si falla no importa: se recalculan después)
       if (huellas.length) await supabase.rpc("guardar_huellas", { p_datos: huellas });
+      // la nota escrita sin tocar «Agregar nota»
+      let errorNota = false;
+      if (nota.trim()) {
+        const { error: e } = await supabase.from("notas_articulo").insert({ producto_id: data.id, texto: nota.trim() });
+        errorNota = !!e;
+        if (!e) { setNota(""); setVersionNotas((v) => v + 1); }
+      }
       // imagen para la vista previa del link (en segundo plano: solo si cambió la foto principal)
       void actualizarTarjetas(supabase, [data.id]).catch(() => undefined);
       try { localStorage.setItem("ultimaCategoria", String(categoriaId)); } catch { /* sin storage */ }
-      setGuardada({ ...ficha, codigoEscrito: "", fotos: lista.map((l) => l.ruta_thumb) });
+      setGuardada({ ...ficha, codigoEscrito: "", notaEscrita: "", fotos: lista.map((l) => l.ruta_thumb) });
       if (!p || siguiente === "otro") await salida.soltar();
-      avisar(p ? "Cambios guardados ✔" : `Publicado ✔ ${data.sku}`);
+      if (errorNota) avisar("El artículo se guardó, pero la nota no. Volvé a escribirla.", "error");
+      else avisar(p ? "Cambios guardados ✔" : `Publicado ✔ ${data.sku}`);
       if (continuo && !p) router.push("/panel?escanear=1");
       else if (siguiente === "otro") router.push("/panel/articulos/nuevo");
       else if (!p) router.replace(`/panel/articulos/${data.id}`);
@@ -408,6 +419,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
           {errores.map((e) => <p key={e}>{e}</p>)}
         </div>
       )}
+
+      <NotasArticulo productoId={p?.id ?? null} texto={nota} alEscribir={setNota} version={versionNotas} />
 
       {/* FOTOS */}
       <section className="tarjeta p-3">
