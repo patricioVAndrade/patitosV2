@@ -55,17 +55,17 @@ export function NavPanel({ perfil }: { perfil: Perfil }) {
 
   return (
     <>
-      {/* Escritorio: barra lateral */}
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-borde bg-white p-4 md:flex">
-        <Link href="/panel" className="mb-6 text-lg font-semibold">🐣 Panel</Link>
-        <nav className="flex flex-col gap-1">
+      {/* Escritorio y tablet: barra lateral. La lista tiene su propio desplazamiento: si no entra, baja ella y no la página */}
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-borde bg-white py-4 md:flex">
+        <Link href="/panel" className="mb-4 shrink-0 px-4 text-lg font-semibold">🐣 Panel</Link>
+        <nav aria-label="Menú del panel" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-4 pb-2">
           {items.map(({ href, texto, Icono, exacto }) => (
             <Link key={href} href={href} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${activo(href, exacto) ? "bg-coral text-white" : "hover:bg-crema"}`}>
               <Icono /> {texto}
             </Link>
           ))}
         </nav>
-        <div className="mt-auto border-t border-borde pt-4 text-sm">
+        <div className="shrink-0 border-t border-borde px-4 pt-4 text-sm">
           <p className="font-medium">{perfil.nombre}</p>
           <p className="mb-2 text-xs capitalize text-suave">{perfil.rol}</p>
           <div className="flex gap-2">
