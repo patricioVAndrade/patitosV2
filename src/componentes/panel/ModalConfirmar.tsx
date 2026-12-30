@@ -2,10 +2,11 @@
 // Ventana para confirmar un cambio antes de guardarlo («¿Seguro?» con el detalle de lo que cambia).
 import { useEffect, type ReactNode } from "react";
 
-export function ModalConfirmar({ titulo, children, textoConfirmar = "Sí, guardar", peligro = false, alConfirmar, alCancelar }: {
+export function ModalConfirmar({ titulo, children, textoConfirmar = "Sí, guardar", textoCancelar = "Cancelar", peligro = false, alConfirmar, alCancelar }: {
   titulo: string;
   children: ReactNode;
   textoConfirmar?: string;
+  textoCancelar?: string;
   peligro?: boolean;
   alConfirmar: () => void;
   alCancelar: () => void;
@@ -21,7 +22,7 @@ export function ModalConfirmar({ titulo, children, textoConfirmar = "Sí, guarda
         <h2 id="modal-titulo" className="text-lg font-semibold">{titulo}</h2>
         <div className="text-sm">{children}</div>
         <div className="flex gap-2 pt-1">
-          <button type="button" className="btn-claro flex-1" onClick={alCancelar} autoFocus>Cancelar</button>
+          <button type="button" className="btn-claro flex-1" onClick={alCancelar} autoFocus>{textoCancelar}</button>
           <button type="button" className={`btn flex-1 text-white ${peligro ? "bg-red-600 hover:bg-red-700" : "bg-coral hover:bg-coral-oscuro"}`} onClick={alConfirmar}>{textoConfirmar}</button>
         </div>
       </div>

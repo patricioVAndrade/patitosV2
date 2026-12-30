@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { comprimirFoto, subirFoto, borrarFotos, urlOriginal, type FotoComprimida, type FotoSubida } from "@/lib/imagenes";
 import { esCodigoDeBarras, marcaVisible, moneda, nombreVisible, normalizar, urlFoto, urlProducto } from "@/lib/formato";
@@ -11,6 +11,7 @@ import { pitido, useLectorTeclado } from "@/lib/mostrador";
 import { actualizarTarjetas } from "@/lib/tarjetas";
 import { env } from "@/lib/env";
 import { esquemaProducto } from "@/lib/validacion";
+import { cambiosDeFicha, type Ficha } from "@/lib/cambiosFicha";
 import type { Disponibilidad, EstadoProducto, ItemLista, Producto, TipoCodigo } from "@/lib/supabase/database.types";
 import { usePanel } from "./ContextoPanel";
 import { Escaner } from "./Escaner";
@@ -19,6 +20,7 @@ import { AvisoRepetidos } from "./AvisoRepetidos";
 import { SelectorMarca } from "./SelectorMarca";
 import { CambiosArticulo } from "@/componentes/panel/CambiosArticulo";
 import { VisorFoto } from "./VisorFoto";
+import { useSalidaSinGuardar } from "./useSalidaSinGuardar";
 import { IconoBasura, IconoCamara, IconoEscanear, IconoFlechaDer, IconoFlechaIzq, IconoFotos } from "@/componentes/ui/Iconos";
 import { FotosCoronel } from "@/componentes/panel/FotosCoronel";
 
@@ -112,11 +114,24 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
   const [sugerencias, setSugerencias] = useState<ItemLista[]>([]);
   const [masOpciones, setMasOpciones] = useState(!!b);
 
+  // Lo que hay en la pantalla contra lo último guardado (o lo que vino completado, si es nuevo)
+  const ficha: Ficha = {
+    nombre, variantes, descripcion, categoriaId, marcaId, proveedorId, costo, precio, precioAnterior, mostrarPrecio, enOferta,
+    estado, disponibilidad, nuevoHasta, edadDesde, edadHasta, codigos: codigos.map((c) => c.codigo), codigoEscrito: nuevoCodigo,
+    etiquetas, fotos: fotos.map((f) => f.clave),
+  };
+  const [guardada, setGuardada] = useState<Ficha>(ficha);
+  const cambios = cambiosDeFicha(guardada, ficha, { ...listas, edades: EDADES });
+  const salida = useSalidaSinGuardar({ cambios: guardando ? [] : cambios, nuevo: !p });
+
   // Nuevo artículo: recordar la última categoría usada
   useEffect(() => {
     if (!b && !pre.categoria_id) {
       const u = ultimaCategoria();
-      if (u && listas.categorias.some((c) => c.id === u)) setCategoriaId(u);
+      if (u && listas.categorias.some((c) => c.id === u)) {
+        setCategoriaId(u);
+        setGuardada((g) => ({ ...g, categoriaId: u })); // no lo cambió la persona
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -256,19 +271,13 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     const c = data[0]?.codigo;
     if (!c) return avisar("No se pudo generar el código: el número que le toca ya lo usa otro artículo.", "error");
     setCodigos((cs) => (cs.some((x) => x.codigo === c) ? cs : [...cs, { codigo: c, tipo: "barras", proveedor_id: null }]));
+    setGuardada((g) => ({ ...g, codigos: [...g.codigos, c] })); // ya quedó en la base
     setCodigoAjeno(null);
     setGenerado(c);
   }
 
   // Con la ficha abierta alcanza con pasar el lector: no hace falta tocar ningún campo antes
   useLectorTeclado((c) => { if (!guardando && !escanerAbierto) void agregarCodigo(c); });
-
-  const sinGuardar = useMemo(() => fotos.some((f) => f.nueva) || sinGuardarCodigos.length > 0, [fotos, sinGuardarCodigos]);
-  useEffect(() => {
-    const h = (e: BeforeUnloadEvent) => { if (sinGuardar && !guardando) { e.preventDefault(); } };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, [sinGuardar, guardando]);
 
   async function guardar(siguiente: "quedarse" | "otro") {
     setErrores([]);
@@ -324,6 +333,8 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
       // imagen para la vista previa del link (en segundo plano: solo si cambió la foto principal)
       void actualizarTarjetas(supabase, [data.id]).catch(() => undefined);
       try { localStorage.setItem("ultimaCategoria", String(categoriaId)); } catch { /* sin storage */ }
+      setGuardada({ ...ficha, codigoEscrito: "", fotos: lista.map((l) => l.ruta_thumb) });
+      if (!p || siguiente === "otro") await salida.soltar();
       avisar(p ? "Cambios guardados ✔" : `Publicado ✔ ${data.sku}`);
       if (continuo && !p) router.push("/panel?escanear=1");
       else if (siguiente === "otro") router.push("/panel/articulos/nuevo");
@@ -350,10 +361,13 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
     const { data: sinUso } = await supabase.rpc("fotos_sin_uso", { p_rutas: rutas });
     await borrarFotos(supabase, [...(sinUso ?? []), tarjeta?.ruta]);
     avisar("Artículo eliminado");
+    setGuardada(ficha); // ya no hay nada que guardar
+    await salida.soltar();
     router.push("/panel/articulos");
   }
 
   return (
+    <>
     <form onSubmit={(e) => { e.preventDefault(); guardar("quedarse"); }} className="space-y-5" noValidate>
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">{p ? "Editar artículo" : "Nuevo artículo"}</h1>
@@ -376,7 +390,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
                 sitio: env.sitioUrl.replace(/^https?:\/\/(www\.)?/, ""),
               }}
             />
-            <button type="button" onClick={() => router.push(`/panel/articulos/nuevo?desde=${p.id}`)} className="btn-claro px-3 py-1 text-xs" title="Crear otro artículo con estos datos y fotos (por ejemplo, otro color)">
+            <button type="button" onClick={() => salida.intentar(() => router.push(`/panel/articulos/nuevo?desde=${p.id}`))} className="btn-claro px-3 py-1 text-xs" title="Crear otro artículo con estos datos y fotos (por ejemplo, otro color)">
               Duplicar
             </button>
           </div>
@@ -651,5 +665,7 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
 
       <Escaner abierto={escanerAbierto} alLeer={(c) => { setEscanerAbierto(false); agregarCodigo(c); }} alCerrar={() => setEscanerAbierto(false)} />
     </form>
+    {salida.aviso}
+    </>
   );
 }
