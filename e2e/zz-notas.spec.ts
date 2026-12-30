@@ -1,16 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Notas internas de cada artículo: se escriben en la ficha y se juntan en «Mis notas».
+// Notas internas de cada artículo: se escriben en la ficha y las toma y resuelve cualquiera del personal.
 const PANEL = process.env.E2E_ADMIN_URL ?? "";
 const enPanel = (ruta: string) => `${PANEL}${ruta}`;
+const ADMIN = "pato08070@gmail.com";
 const n = String(Date.now()).slice(-8);
 const NOMBRE = `TREN CON NOTA ${n}`;
 
-async function entrarComoAdmin(page: Page) {
+async function entrar(page: Page, email: string, nombre: string) {
   await page.goto(enPanel("/panel"));
   await page.getByRole("button", { name: "Ingresar con Google" }).click();
-  await page.getByLabel("Email").fill("pato08070@gmail.com");
-  await page.getByLabel("Nombre").fill("Pato");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Nombre").fill(nombre);
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.waitForLoadState("networkidle");
 }
@@ -23,9 +24,9 @@ async function captura(page: Page, nombre: string) {
 test.describe("Notas internas", () => {
   test.skip(!PANEL, "Definí E2E_ADMIN_URL");
 
-  test("se agregan en la ficha, se marcan listas y no aparecen en la tienda", async ({ page }) => {
+  test("se agregan en la ficha, se resuelven y no aparecen en la tienda", async ({ page, browser }) => {
     test.setTimeout(120_000);
-    await entrarComoAdmin(page);
+    await entrar(page, ADMIN, "Pato");
 
     // artículo nuevo: la nota se guarda junto con él
     await page.goto(enPanel("/panel/articulos/nuevo"));
@@ -53,7 +54,7 @@ test.describe("Notas internas", () => {
     // y «Guardar cambios» también la guarda
     await page.getByRole("button", { name: "Guardar cambios" }).click();
     await expect(notas.getByTestId("nota")).toHaveCount(3);
-    await notas.getByTestId("nota").filter({ hasText: "a medio escribir" }).getByRole("button", { name: "Listo" }).click();
+    await notas.getByTestId("nota").filter({ hasText: "a medio escribir" }).getByRole("button", { name: "Resuelta" }).click();
     await expect(notas.getByTestId("nota")).toHaveCount(2);
     await page.reload();
     await expect(notas.getByTestId("nota")).toHaveCount(2);
@@ -67,15 +68,46 @@ test.describe("Notas internas", () => {
     const lista = page.getByTestId("lista-notas");
     await page.getByLabel("Buscar nota").fill(n);
     await expect(lista.getByTestId("nota")).toHaveCount(2);
-    await captura(page, "2-lista");
+    
+    // otra persona la ve, la toma y la resuelve; no puede cambiar el texto
+    const ctx = await browser.newContext();
+    const emp = await ctx.newPage();
+    const EMPLEADA = `notas${n}@ejemplo.com`;
+    await entrar(emp, EMPLEADA, "Sofi");
+    const adm = await page.context().newPage();
+    await adm.goto(enPanel("/panel/usuarios"));
+    await adm.locator(`li[data-email="${EMPLEADA}"]`).getByRole("button", { name: "Aprobar" }).click();
+    await expect(adm.getByText("Usuario actualizado")).toBeVisible();
+    await adm.close();
+    await emp.goto(enPanel("/panel/notas"));
+    await emp.getByLabel("Buscar nota").fill(n);
+    const pedido = (p: Page) => p.getByTestId("lista-notas").getByRole("listitem").filter({ hasText: "Pedirle más" });
+    await expect(pedido(emp)).toContainText("Pato ·");
+    await expect(pedido(emp).getByRole("button", { name: "Editar" })).toHaveCount(0);
+    await pedido(emp).getByRole("button", { name: "La tomo yo" }).click();
+    await expect(pedido(emp)).toContainText("La tomaste vos");
+    // la pantalla del otro quedó vieja: avisa y se actualiza
+    await pedido(page).getByRole("button", { name: "La tomo yo" }).click();
+    await expect(page.getByText("Otra persona ya tomó o cambió esa nota")).toBeVisible();
+    await expect(pedido(page)).toContainText("La tomó Sofi");
+    await captura(page, "3-tomada");
+    await pedido(emp).getByRole("button", { name: "Resuelta" }).click();
+    await expect(pedido(emp)).toHaveCount(0);
+    await ctx.close();
+    await page.getByRole("button", { name: "Resueltas", exact: true }).click();
+    await expect(pedido(page)).toContainText("Resuelta por Sofi");
+    await pedido(page).getByRole("button", { name: "Volver a abrir" }).click();
+    await page.getByRole("button", { name: "Pendientes", exact: true }).click();
+    await expect(lista.getByTestId("nota")).toHaveCount(2);
+
     const caja = lista.getByRole("listitem").filter({ hasText: "Falta una caja" });
     await caja.getByRole("button", { name: "Editar" }).click();
     await lista.getByLabel("Editar nota").fill(`Faltan dos cajas ${n}`);
     await lista.getByRole("button", { name: "Guardar nota" }).click();
     const dos = lista.getByRole("listitem").filter({ hasText: "Faltan dos cajas" });
-    await dos.getByRole("button", { name: "Listo" }).click();
+    await dos.getByRole("button", { name: "Resuelta" }).click();
     await expect(lista.getByTestId("nota")).toHaveCount(1);
-    await page.getByRole("button", { name: "Listas", exact: true }).click();
+    await page.getByRole("button", { name: "Resueltas", exact: true }).click();
     await dos.getByRole("button", { name: "Volver a abrir" }).click();
     await page.getByRole("button", { name: "Pendientes", exact: true }).click();
     await expect(lista.getByTestId("nota")).toHaveCount(2);

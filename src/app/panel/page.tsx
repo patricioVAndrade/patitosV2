@@ -49,16 +49,18 @@ function GuardadosParaClientes() {
   );
 }
 
-/** Mis notas de artículos que siguen pendientes. */
+/** Notas internas de artículos que siguen pendientes. */
 function NotasPendientes() {
-  const { datos: n } = useCargar(async () => (await supabaseNavegador().from("notas_articulo").select("id", { count: "exact", head: true }).is("lista_en", null)).count);
+  const { datos } = useCargar(async () => (await supabaseNavegador().from("notas_articulo").select("tomada_en").is("resuelta_en", null)).data);
+  const n = datos?.length;
   if (!n) return null;
+  const libres = datos.filter((x) => !x.tomada_en).length;
   return (
     <Link href="/panel/notas" className="tarjeta flex items-center gap-3 p-4 hover:border-coral" data-testid="aviso-notas">
       <span className="text-2xl" aria-hidden>📝</span>
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{n === 1 ? "1 nota pendiente" : `${n} notas pendientes`}</span>
-        <span className="block text-sm text-suave">Tus recordatorios de artículos</span>
+        <span className="block text-sm text-suave">{!libres ? "Ya las tomó alguien" : libres === n ? "Sin tomar todavía" : `${libres} sin tomar`}</span>
       </span>
     </Link>
   );

@@ -1,4 +1,4 @@
--- Pruebas de las notas internas de cada artículo (cada uno ve solo las suyas).
+-- Pruebas de las notas internas de cada artículo (compartidas: cualquiera las toma y las resuelve).
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/notas.test.sql
 begin;
 
@@ -46,28 +46,38 @@ grant select on a to anon, authenticated;
 
 select pg_temp.como('00000000-0000-0000-0000-00000000e001');
 insert into notas_articulo (producto_id, texto) select id, 'le falta una rueda' from a where nombre = 'NOTA SALE';
-select pg_temp.ok((select count(*) = 1 from notas_articulo), 'quien la escribe la lee');
+create temp table t on commit drop as select id from notas_articulo;
+grant select on t to anon, authenticated;
 select pg_temp.falla($$insert into notas_articulo (producto_id, texto) select id, '   ' from a limit 1$$, '23514', 'una nota vacía no se guarda');
 select pg_temp.falla($$insert into notas_articulo (producto_id, texto, creado_por) select id, 'x', '00000000-0000-0000-0000-00000000e002' from a limit 1$$, '42501', 'no se escribe a nombre de otro');
+select pg_temp.falla($$update notas_articulo set tomada_en = now() where true$$, '42501', 'tomarla va solo por la función');
 select pg_temp.falla($$delete from notas_articulo where true$$, '42501', 'no se borran');
 
 select pg_temp.como('00000000-0000-0000-0000-00000000e002');
-select pg_temp.ok((select count(*) = 0 from notas_articulo), 'otro usuario no las ve, aunque sea admin');
+select pg_temp.ok((select notas_lista() -> 0 ->> 'escribio' = 'Una'), 'la ve otro usuario, con el nombre de quien la escribió');
 update notas_articulo set texto = 'pisada' where true;
-select pg_temp.ok((select count(*) = 0 from historial where cambios::text like '%le falta una rueda%'), 'el texto no queda en el historial');
-insert into notas_articulo (producto_id, texto) select id, 'la del otro' from a where nombre = 'NOTA SALE';
--- otro es el que une: igual pasan las notas de los dos
-select unir_productos((select id from a where nombre = 'NOTA QUEDA'), (select id from a where nombre = 'NOTA SALE'));
+select pg_temp.ok((select texto = 'le falta una rueda' from notas_articulo), 'el texto lo corrige solo quien la escribió');
+select cambiar_nota((select id from t), 'tomar');
 
 select pg_temp.como('00000000-0000-0000-0000-00000000e001');
-select pg_temp.ok((select texto = 'le falta una rueda' and producto_id = (select id from a where nombre = 'NOTA QUEDA') from notas_articulo), 'al unir repetidos pasa al que queda, sin cambiar');
-update notas_articulo set lista_en = now() where true;
-select pg_temp.ok((select lista_en is not null from notas_articulo), 'se marca como lista');
+select pg_temp.ok((select notas_lista(false, (select id from a where nombre = 'NOTA SALE')) -> 0 ->> 'tomo' = 'Otro admin'), 'la empleada ve quién la tomó');
+select pg_temp.falla($$select cambiar_nota((select id from t), 'tomar')$$, 'P0002', 'la que ya tomó otro no se puede tomar');
+select pg_temp.falla($$select cambiar_nota((select id from t), 'soltar')$$, 'P0002', 'la suelta solo quien la tomó');
+select cambiar_nota((select id from t), 'resolver');
+select pg_temp.ok(notas_lista() = '[]' and notas_lista(true) -> 0 ->> 'resolvio' = 'Una', 'la resuelve cualquiera y sale de pendientes');
+select pg_temp.falla($$select cambiar_nota((select id from t), 'resolver')$$, 'P0002', 'no se resuelve dos veces');
+select cambiar_nota((select id from t), 'reabrir');
+select pg_temp.ok((select notas_lista() -> 0 ->> 'tomada_en' is null), 'al volver a abrirla queda sin tomar');
+select unir_productos((select id from a where nombre = 'NOTA QUEDA'), (select id from a where nombre = 'NOTA SALE'));
+select pg_temp.ok((select producto_id = (select id from a where nombre = 'NOTA QUEDA') from notas_articulo), 'al unir repetidos pasa al que queda');
 
 select pg_temp.como('00000000-0000-0000-0000-00000000e003');
 select pg_temp.ok((select count(*) = 0 from notas_articulo), 'un usuario pendiente no ve nada');
-select pg_temp.falla($$insert into notas_articulo (producto_id, texto) select id, 'x' from a limit 1$$, '42501', 'un usuario pendiente no escribe');
+select pg_temp.falla($$select notas_lista()$$, '42501', 'ni con la función');
+select pg_temp.falla($$select cambiar_nota((select id from t), 'tomar')$$, '42501', 'ni las toma');
+select pg_temp.falla($$insert into notas_articulo (producto_id, texto) select id, 'x' from a limit 1$$, '42501', 'ni escribe');
 select pg_temp.como(null);
 select pg_temp.falla($$select * from notas_articulo$$, '42501', 'la tienda no puede leerlas');
+select pg_temp.falla($$select notas_lista()$$, '42501', 'la tienda tampoco con la función');
 
 rollback;
