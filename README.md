@@ -67,7 +67,7 @@ Qué hace la migración:
 - Detecta la **marca** por el nombre: Duravit, Wabro, Filgo, Skora… (lista editable en `marcas_conocidas.txt`).
 - Migra **solo los artículos publicados** (`estado = SI`): se arranca limpio. Con `--incluir-ocultos` trae también los ocultos.
 - Asocia el **proveedor** (Coronel, Popeye, DyG) y guarda el **costo** aparte: lo ve el personal, nunca el público.
-- Calcula el precio de venta: costo × 2 redondeado a la centena.
+- Calcula el precio de venta: costo × 2, redondeado siempre para arriba para que termine en 500 o 000 (19.400 → 19.500, 19.600 → 20.000).
 - Corrige los códigos tipo `74711.0`, los costos de relleno (0 o 1) y los costos mal leídos (`4.728` → 4728).
 - Deja las fotos **cuadradas, con fondo blanco y centradas**, igual que las que se suben desde el celular.
 - **No** sube las ≈23.000 líneas scrapeadas, salvo que agregues `--con-listas`. La base general se va a llenar con los scrapers nuevos.
@@ -125,7 +125,7 @@ La app también corre sin cambios en cualquier servidor Node, con el `Dockerfile
   - **Vista previa de los links**: al pegar el link de un artículo en WhatsApp/Facebook sale una tarjeta (JPG 1200×630 con la foto y el logo, sin precio para que no quede vieja). Se hace sola al guardar la foto; para las que ya había: *Revisar → Datos que faltan → Preparar vistas previas*. Sin foto, o en la portada, sale la tarjeta general (`public/og.jpg`).
   - **Carteles de precio** (para la góndola): cartelitos con el nombre y el precio grande para los portaprecios, en hojas A4 para recortar. Se escanean seguidos con el lector o la cámara, se buscan por nombre o se tildan en Artículos (*Carteles de precio*). Medida chica, mediana, grande o a medida, con vista previa; el texto se puede acortar sin tocar el artículo. Las ofertas salen con el precio de antes tachado. Avisa cuando cambió el precio de algo ya impreso desde ese mismo equipo.
   - **Verificar Repetidos**: pares para revisar; *Dejar este* une los dos (códigos, fotos, datos) y el link del otro redirige.
-  - **Ajuste de Precios**: aumentos o rebajas en % por marca, proveedor o categoría, con vista previa, redondeo, opción de costo y *Deshacer*.
+  - **Ajuste de Precios**: aumentos o rebajas en % por marca, proveedor o categoría, con vista previa, redondeo, opción de costo y *Deshacer*. También *Redondear los precios que ya están*: lleva a 500 o 000 los que no terminan así, sin aumento.
 
 En la web, los clientes tienen además: búsqueda que perdona errores ("pelpta" → pelota), páginas por marca (`/m/duravit`) y **Armá tu consulta** (juntan varios artículos y mandan un solo WhatsApp). Los mensajes de consulta llevan el nombre, el código y el link de cada artículo, para abrirlo desde el chat.
 

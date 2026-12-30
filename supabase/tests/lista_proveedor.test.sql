@@ -51,7 +51,7 @@ select pg_temp.ok((select count(*) from r, jsonb_array_elements(j) e where e ->>
 select pg_temp.ok((select e from r, jsonb_array_elements(j) e where e ->> 'nombre' = 'ARTICULO LISTA SUYO') @> '{"del_proveedor": true, "costo": 1000, "codigos": ["LIS900001"]}', 'con costo, códigos y si ya es del proveedor');
 select pg_temp.ok((select e ->> 'del_proveedor' from r, jsonb_array_elements(j) e where e ->> 'nombre' = 'ARTICULO LISTA SIN PROVEEDOR') = 'false', 'el sin proveedor se marca como tal');
 
-select pg_temp.ok(precios_sugeridos(array[6380, 50, null]::numeric[]) = array[12800, null, null]::numeric[], 'precios sugeridos de muchos costos juntos, en orden');
+select pg_temp.ok(precios_sugeridos(array[6380, 50, null]::numeric[]) = array[13000, null, null]::numeric[], 'precios sugeridos de muchos costos juntos, en orden');
 
 create temp table k as select actualizar_costos(jsonb_build_array(
   jsonb_build_object('producto_id', (select id from a where n = 'suyo'), 'costo', 1200, 'precio', 2400),

@@ -91,7 +91,7 @@ select pg_temp.ok((pg_temp.item('FAC900003') ->> 'categoria_id')::smallint = (se
 select pg_temp.ok((pg_temp.item('FAC900003') ->> 'marca_id')::integer = (select id from marcas where slug = 'marcafact'), 'marca de la lista del proveedor');
 select pg_temp.ok((pg_temp.item('FAC900004') ->> 'marca_id')::integer = (select id from marcas where slug = 'zztoys'), 'marca encontrada en el nombre');
 select pg_temp.ok((pg_temp.item('FAC900004') ->> 'categoria_id')::smallint = (select id from categorias where slug = 'varios'), 'sin pistas: Varios');
-select pg_temp.ok((pg_temp.item('FAC900004') ->> 'precio_sugerido')::numeric = 10800, 'precio sugerido = costo × margen redondeado');
+select pg_temp.ok((pg_temp.item('FAC900004') ->> 'precio_sugerido')::numeric = 11000, 'precio sugerido = costo × margen, redondeado para arriba a 500');
 
 -- --------------------------------------------------- cargar
 create temp table c on commit drop as
