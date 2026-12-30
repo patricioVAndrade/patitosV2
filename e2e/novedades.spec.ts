@@ -83,6 +83,29 @@ test.describe("Panel: novedades", () => {
     await expect(page.getByTestId("ajustes").locator("li").first()).toContainText("deshecho");
   });
 
+  test("redondear los precios que ya están: vista previa, aplicar y deshacer", async ({ page }) => {
+    await entrarComoAdmin(page);
+    await ir(page, "/panel/articulos/nuevo");
+    const nombre = `REDONDEO DE PRUEBA ${Date.now()}`;
+    await page.getByLabel("Nombre *").fill(nombre);
+    await page.getByLabel("Precio Venta").fill("19400");
+    await page.getByRole("button", { name: "Publicar" }).click();
+    await expect(page).toHaveURL(/articulos\/[0-9a-f-]{36}/);
+    await ir(page, "/panel/precios");
+    const caja = page.getByTestId("redondear-todos");
+    await caja.getByRole("button", { name: "Ver cuáles cambiarían" }).click();
+    await expect(caja.locator("li").filter({ hasText: nombre })).toContainText("$ 19.500");
+    await caja.getByRole("button", { name: /^Redondear \d+ artículo/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
+    const primero = page.getByTestId("ajustes").locator("li").first();
+    await expect(primero).toContainText("redondeados a $500");
+    await caja.getByRole("button", { name: "Ver cuáles cambiarían" }).click();
+    await expect(caja).toContainText("Ya están todos redondeados");
+    await primero.getByRole("button", { name: "Deshacer" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sí, seguir" }).click();
+    await expect(primero).toContainText("deshecho");
+  });
+
   test("revisar: ¿sigue habiendo? y datos que faltan", async ({ page }) => {
     await entrarComoAdmin(page);
     await ir(page, "/panel/revisar");

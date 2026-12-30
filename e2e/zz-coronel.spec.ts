@@ -96,7 +96,7 @@ test.describe("Factura de Coronel con la web del proveedor", () => {
     // el perfume: costo de lista (sin la oferta), venta sugerida ×2, foto y modelos
     await listo.getByRole("link", { name: new RegExp(`PERFUME DE PRUEBA ${n}`) }).click();
     await expect(page.getByLabel("Precio Costo (no se publica)")).toHaveValue("6380");
-    await expect(page.getByLabel("Precio Venta")).toHaveValue("12800");
+    await expect(page.getByLabel("Precio Venta")).toHaveValue("13000");
     await expect(page.getByRole("button", { name: /Ver la foto/ })).toHaveCount(2);
     // las fotos de Coronel se ofrecen para copiar y pegar (el servidor de Coronel no deja bajarlas solas)
     await page.getByRole("button", { name: /Ver las fotos de Coronel \(2\)/ }).click();

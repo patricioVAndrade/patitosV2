@@ -100,6 +100,30 @@ select pg_temp.ok((select precio = 10000 from productos where id = pg_temp.id('p
 select pg_temp.ok((select costo = 5000 from productos_privado where producto_id = pg_temp.id('pelota')), 'deshacer: vuelve el costo anterior');
 select pg_temp.falla($$select revertir_ajuste((select (r ->> 'ajuste_id')::bigint from aplicado))$$, '22023', 'deshacer: no se puede deshacer dos veces');
 
+-- ---------------------------------------------------------------- redondeo
+select pg_temp.ok((select array_agg(redondear_precio(v, 500) order by n) = array[19500, 20000, 19500, 20000, 500, 500, null]::numeric[]
+  from unnest(array[19400, 19600, 19500, 19500.01, 500, 120, null]::numeric[]) with ordinality as t(v, n)), 'redondeo: siempre para arriba, termina en 500 o 000');
+update productos set precio = 19400 where id = pg_temp.id('pelota');
+update productos set precio = 20000 where id = pg_temp.id('oculto');
+select pg_temp.falla($$select ajustar_precios('{"todos": true}', 10)$$, '22023', 'redondeo: a todos juntos no se les puede aplicar un porcentaje');
+select pg_temp.falla($$select ajustar_precios('{"todos": true}', 0, 500, true)$$, '22023', 'redondeo: no toca el costo');
+select pg_temp.ok((select (ajustar_precios(jsonb_build_object('marca_id', marca), 0) ->> 'cantidad')::int = 1 from aj), 'redondeo: solo los que no están redondos, a 500 si no se dice otra cosa');
+select pg_temp.ok((select (ajustar_precios(jsonb_build_object('marca_id', marca), -1) -> 'items') @> '[{"precio_antes": 19400, "precio_nuevo": 19400}]' from aj), 'redondeo: una rebaja nunca sube el precio');
+reset role;
+set session_replication_role = replica;
+update productos set actualizado = now() - interval '10 days' where id = pg_temp.id('pelota');
+set session_replication_role = origin;
+select pg_temp.como('00000000-0000-0000-0000-00000000e001');
+create temp table redondeado on commit drop as select ajustar_precios('{"todos": true}', 0, 500, false, true) as r;
+select pg_temp.ok((select precio = 19500 from productos where id = pg_temp.id('pelota')), 'redondeo: los que ya están, 19400 → 19500');
+select pg_temp.ok((select costo = 5000 from productos_privado where producto_id = pg_temp.id('pelota')), 'redondeo: el costo queda igual');
+select pg_temp.ok((select descripcion = 'Todos los artículos redondeados a $500' from ajustes_precio where id = (select (r ->> 'ajuste_id')::bigint from redondeado)), 'redondeo: queda anotado');
+select pg_temp.ok((select (revertir_ajuste((r ->> 'ajuste_id')::bigint) ->> 'revertidos')::int >= 1 from redondeado), 'redondeo: se puede deshacer');
+select pg_temp.ok((select precio = 19400 from productos where id = pg_temp.id('pelota')), 'redondeo: al deshacer vuelve a 19400');
+select pg_temp.ok((select actualizado < now() - interval '9 days' from productos where id = pg_temp.id('pelota')), 'redondeo: ni redondear ni deshacer cambia el orden de la tienda');
+update productos set precio = 19000 where id = pg_temp.id('pelota');
+select pg_temp.ok((select actualizado > now() - interval '1 day' from productos where id = pg_temp.id('pelota')), 'redondeo: después, los cambios a mano vuelven a contar');
+
 -- ------------------------------------------------------- ¿sigue habiendo?
 reset role;
 set session_replication_role = replica;   -- simula que nadie lo tocó hace 100 días

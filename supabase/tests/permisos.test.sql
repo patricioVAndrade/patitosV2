@@ -142,7 +142,7 @@ reset role;
 
 select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.ok((select (buscar_codigo('WIL225199') -> 'item' ->> 'costo')::numeric = 2349), 'una empleada ve el costo del proveedor al escanear');
-select pg_temp.ok((select (buscar_codigo('WIL225199') -> 'item' ->> 'precio_sugerido')::numeric = 4700), 'código de proveedor: precio sugerido = costo×2 redondeado (2349 → 4700)');
+select pg_temp.ok((select (buscar_codigo('WIL225199') -> 'item' ->> 'precio_sugerido')::numeric = 5000), 'código de proveedor: precio sugerido = costo×2 redondeado a 500 (2349 → 5000)');
 select pg_temp.ok((select precio_sugerido is null from buscar_en_listas('mochila stitch')), 'costo de relleno (1) no sugiere precio');
 select pg_temp.ok((select count(*) = 1 from buscar_en_listas('billetera nautica')), 'buscar_en_listas busca por palabras sin importar orden ni tildes');
 reset role;

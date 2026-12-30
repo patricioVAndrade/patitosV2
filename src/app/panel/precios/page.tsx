@@ -14,7 +14,7 @@ const POR: { v: Por; t: string; campo: "marca_id" | "proveedor_id" | "categoria_
   { v: "categoria", t: "Categoría", campo: "categoria_id" },
 ];
 const RAPIDOS = [5, 10, 15, 20, 30];
-const REDONDEOS = [1, 10, 50, 100, 500];
+const REDONDEOS = [1, 10, 50, 100, 500, 1000];
 
 /** La base devuelve de a 1000 filas: se piden por páginas para contar bien. */
 async function todosLosProductos() {
@@ -38,8 +38,9 @@ export default function PaginaPrecios() {
   const [porcentaje, setPorcentaje] = useState("");
   const [rebaja, setRebaja] = useState(false);
   const [conCosto, setConCosto] = useState(false);
-  const [redondeo, setRedondeo] = useState(100);
+  const [redondeo, setRedondeo] = useState(500);
   const [previa, setPrevia] = useState<ResultadoAjuste | null>(null);
+  const [previaRedondeo, setPreviaRedondeo] = useState<ResultadoAjuste | null>(null);
   const [trabajando, setTrabajando] = useState(false);
 
   const { datos } = useCargar(async () => {
@@ -100,6 +101,21 @@ export default function PaginaPrecios() {
     avisar(`Listo: ${data.cantidad} artículos actualizados ✔`);
     setPrevia(null);
     setPorcentaje("");
+    setPreviaRedondeo(null);
+    recargarAjustes();
+  }
+
+  /** Lleva a 500 o 000 los precios que ya están cargados, sin aumento. */
+  async function redondearTodos(aplicarYa: boolean) {
+    if (aplicarYa && !await confirmar(`¿Redondear para arriba el precio de ${previaRedondeo?.cantidad} artículos?\n\nSe puede deshacer después.`)) return;
+    setTrabajando(true);
+    const { data, error } = await supabase.rpc("ajustar_precios", { p_criterio: { todos: true }, p_porcentaje: 0, p_redondeo: 500, p_aplicar: aplicarYa });
+    setTrabajando(false);
+    if (error) return avisar(mensajeError(error), "error");
+    if (!aplicarYa) return setPreviaRedondeo(data);
+    avisar(`Listo: ${data.cantidad} precios redondeados ✔`);
+    setPrevia(null);
+    setPreviaRedondeo(null);
     recargarAjustes();
   }
 
@@ -111,6 +127,7 @@ export default function PaginaPrecios() {
       `Deshecho: ${data.revertidos} volvieron al precio anterior.` +
         (data.respetados ? ` ${data.respetados} se dejaron como están porque alguien los cambió después.` : ""),
     );
+    setPreviaRedondeo(null);
     recargarAjustes();
   }
 
@@ -166,7 +183,7 @@ export default function PaginaPrecios() {
         </label>
 
         <label className="flex items-center gap-2 text-sm">
-          Redondear a
+          Redondear para arriba a
           <select className="campo w-auto py-1" value={redondeo} onChange={(e) => { setRedondeo(Number(e.target.value)); cambio(); }}>
             {REDONDEOS.map((r) => <option key={r} value={r}>{r === 1 ? "sin redondear" : `$${r}`}</option>)}
           </select>
@@ -197,6 +214,26 @@ export default function PaginaPrecios() {
           )}
         </section>
       )}
+
+      <section className="tarjeta space-y-3 p-4" data-testid="redondear-todos">
+        <div>
+          <h2 className="font-semibold">Redondear los precios que ya están</h2>
+          <p className="text-sm text-suave">Todos los artículos, sin aumento: los que no terminan en 500 o 000 pasan al siguiente para arriba ($19.400 → $19.500, $19.600 → $20.000).</p>
+        </div>
+        {previaRedondeo?.cantidad === 0 && <p>Ya están todos redondeados ✔</p>}
+        {!!previaRedondeo?.cantidad && (
+          <ul className="max-h-[50vh] divide-y divide-borde overflow-y-auto rounded-xl border border-borde text-sm">
+            {previaRedondeo.items.map((i) => <FilaPrevia key={i.id} i={i} conCosto={false} />)}
+          </ul>
+        )}
+        {previaRedondeo?.cantidad ? (
+          <button type="button" className="btn-primario w-full" disabled={trabajando} onClick={() => redondearTodos(true)}>
+            {`Redondear ${previaRedondeo.cantidad} artículo${previaRedondeo.cantidad === 1 ? "" : "s"}`}
+          </button>
+        ) : (
+          <button type="button" className="btn-claro w-full" disabled={trabajando} onClick={() => redondearTodos(false)}>Ver cuáles cambiarían</button>
+        )}
+      </section>
 
       <section className="space-y-2">
         <h2 className="font-semibold">Últimos ajustes</h2>
