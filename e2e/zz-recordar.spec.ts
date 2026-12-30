@@ -28,7 +28,9 @@ test.describe("Recordar la búsqueda", () => {
 
     await page.goto(enPanel("/panel/articulos"));
     await page.getByLabel("Buscar artículos").fill(`autito ${n}`);
-    await page.getByRole("tab", { name: "Sin código de barras" }).click();
+    await page.getByRole("button", { name: /^Filtros/ }).click();
+    await page.getByRole("radiogroup", { name: "Código de barras" }).getByRole("radio", { name: "Sin" }).click();
+    await page.getByRole("button", { name: "Cerrar filtros" }).click();
     await expect(page).toHaveURL(/q=autito/);
     await expect(page).toHaveURL(/f=sinbarras/);
     await page.getByRole("link", { name: new RegExp(NOMBRE) }).first().click();
@@ -37,18 +39,18 @@ test.describe("Recordar la búsqueda", () => {
     // «atrás»
     await page.goBack();
     await expect(page.getByLabel("Buscar artículos")).toHaveValue(`autito ${n}`);
-    await expect(page.getByRole("tab", { name: "Sin código de barras" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: "Sacar el filtro Sin código de barras" })).toBeVisible();
     await expect(page.getByRole("link", { name: new RegExp(NOMBRE) }).first()).toBeVisible();
 
     // y si se vuelve a entrar desde el menú, también
     await page.goto(enPanel("/panel"));
     await page.goto(enPanel("/panel/articulos"));
     await expect(page.getByLabel("Buscar artículos")).toHaveValue(`autito ${n}`);
-    await expect(page.getByRole("tab", { name: "Sin código de barras" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: "Sacar el filtro Sin código de barras" })).toBeVisible();
 
     // un enlace del Inicio («?f=…») manda sobre lo recordado
     await page.goto(enPanel("/panel/articulos?f=sinfoto"));
-    await expect(page.getByRole("tab", { name: "Sin foto" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: "Sacar el filtro Sin foto" })).toBeVisible();
     await expect(page.getByLabel("Buscar artículos")).toHaveValue("");
   });
 });

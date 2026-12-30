@@ -31,26 +31,36 @@ test.describe("Filtro por proveedor en Artículos", () => {
   test("«Sin proveedor» y elegir un proveedor no se pisan entre sí", async ({ page }) => {
     await entrarComoAdmin(page);
     const todos = await contarTras(page, () => page.goto(enPanel("/panel/articulos")));
-    const sinProveedor = await contarTras(page, () => page.getByRole("tab", { name: "Sin proveedor" }).click());
+    const filtros = page.getByRole("dialog", { name: "Filtros" });
+    const dato = (nombre: string, valor: string) => filtros.getByRole("radiogroup", { name: nombre, exact: true }).getByRole("radio", { name: valor });
+    await page.getByRole("button", { name: /^Filtros/ }).click();
+    const sinProveedor = await contarTras(page, () => dato("Proveedor", "Sin").click());
 
-    const elegir = page.getByLabel("Ver solo artículos de un proveedor");
-    const deCoronel = await contarTras(page, () => elegir.selectOption({ label: "Coronel" }));
+    const lista = filtros.getByRole("group", { name: "Proveedor", exact: true });
+    await lista.getByRole("button").click();
+    const coronel = lista.getByRole("checkbox", { name: "Coronel" });
+    const deCoronel = await contarTras(page, () => coronel.click());
     // elegir un proveedor saca el «Sin proveedor»
-    await expect(page.getByRole("tab", { name: "Todos" })).toHaveAttribute("aria-selected", "true");
+    await expect(dato("Proveedor", "Todos")).toBeChecked();
     expect(deCoronel).toBeGreaterThan(0);
     expect(sinProveedor + deCoronel).toBeLessThanOrEqual(todos);
 
-    // se combina con los otros filtros
-    expect(await contarTras(page, () => page.getByRole("tab", { name: "Sin foto" }).click())).toBeLessThanOrEqual(deCoronel);
-    await expect(elegir).toHaveValue(/\d+/);
+    // se combina con los otros filtros: con foto + sin foto = todos los de Coronel
+    const sinFoto = await contarTras(page, () => dato("Foto", "Sin").click());
+    const conFoto = await contarTras(page, () => dato("Foto", "Con").click());
+    expect(sinFoto + conFoto).toBe(deCoronel);
+    await expect(coronel).toBeChecked();
+    expect(await contarTras(page, () => dato("Foto", "Todos").click())).toBe(deCoronel);
 
-    // y «Sin proveedor» vuelve el proveedor a «Todos»
-    expect(await contarTras(page, () => page.getByRole("tab", { name: "Sin proveedor" }).click())).toBe(sinProveedor);
-    await expect(elegir).toHaveValue("");
+    // y «Sin proveedor» saca el proveedor elegido
+    expect(await contarTras(page, () => dato("Proveedor", "Sin").click())).toBe(sinProveedor);
+    await expect(coronel).not.toBeChecked();
 
-    // se puede abrir directo con ?prov=
-    const id = await elegir.locator("option", { hasText: "Coronel" }).getAttribute("value");
+    // los enlaces de antes (?prov=) siguen andando
+    await coronel.click();
+    await expect(page).toHaveURL(/f=proveedor/);
+    const id = new URL(page.url()).searchParams.get("f")!.split(":")[1];
     expect(await contarTras(page, () => page.goto(enPanel(`/panel/articulos?prov=${id}`)))).toBe(deCoronel);
-    await expect(elegir).toHaveValue(id!);
+    await expect(page.getByRole("button", { name: "Sacar el filtro Proveedor: Coronel" })).toBeVisible();
   });
 });
