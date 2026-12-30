@@ -111,6 +111,7 @@ begin
 
   -- el trigger registrar_precio toma este ajuste_id para el historial de precios
   perform set_config('patitos.ajuste_id', v_ajuste::text, true);
+  perform set_config('patitos.solo_redondeo', case when v_solo_redondeo then '1' else '' end, true);
   update public.productos p
      set precio = a.precio_nuevo, precio_anterior = a.anterior_nuevo
     from _ajuste a where a.id = p.id and a.precio_antes is not null;
@@ -120,6 +121,66 @@ begin
       from _ajuste a where a.id = pp.producto_id and a.costo_antes is not null;
   end if;
   perform set_config('patitos.ajuste_id', '', true);
+  perform set_config('patitos.solo_redondeo', '', true);
 
   return jsonb_build_object('cantidad', v_cantidad, 'redondeo', v_redondeo, 'items', v_items, 'ajuste_id', v_ajuste);
+end $$;
+
+-- Solo redondear (o deshacerlo) no cuenta como «actualizado»: si no, se desordena la tienda, que muestra
+-- primero lo último que se tocó, y «¿Sigue habiendo?» da por revisado todo.
+create or replace function public.productos_antes()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.nombre := regexp_replace(btrim(new.nombre), '\s+', ' ', 'g');
+  new.slug := public.slugify(new.nombre);
+  if tg_op = 'UPDATE' then
+    new.actualizado := case when current_setting('patitos.solo_redondeo', true) = '1' then old.actualizado else now() end;
+    new.actualizado_por := coalesce(auth.uid(), new.actualizado_por);
+    new.sku := old.sku;                 -- el SKU no se cambia nunca
+    new.creado := old.creado;
+    new.creado_por := old.creado_por;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.revertir_ajuste(p_ajuste bigint)
+returns jsonb
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_revertidos integer;
+  v_respetados integer;
+begin
+  if not public.es_staff() then
+    raise exception 'Solo el personal puede cambiar precios' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.ajustes_precio where id = p_ajuste and not revertido) then
+    raise exception 'Ese ajuste no existe o ya se deshizo' using errcode = '22023';
+  end if;
+
+  perform set_config('patitos.solo_redondeo', case when (select porcentaje = 0 from public.ajustes_precio where id = p_ajuste) then '1' else '' end, true);
+  perform set_config('patitos.ajuste_id', p_ajuste::text, true);
+  -- solo vuelve atrás lo que sigue como lo dejó el ajuste (si alguien lo cambió a mano, se respeta)
+  with vueltos as (
+    update public.productos p
+       set precio = d.precio_antes, precio_anterior = d.anterior_antes
+      from public.ajustes_detalle d
+     where d.ajuste_id = p_ajuste and d.producto_id = p.id
+       and d.precio_antes is not null and p.precio is not distinct from d.precio_nuevo
+    returning p.id
+  )
+  select count(*) into v_revertidos from vueltos;
+  update public.productos_privado pp
+     set costo = d.costo_antes, actualizado = now()
+    from public.ajustes_detalle d
+   where d.ajuste_id = p_ajuste and d.producto_id = pp.producto_id
+     and d.costo_nuevo is distinct from d.costo_antes and pp.costo is not distinct from d.costo_nuevo;
+  perform set_config('patitos.ajuste_id', '', true);
+  perform set_config('patitos.solo_redondeo', '', true);
+
+  select count(*) into v_respetados
+    from public.ajustes_detalle d join public.productos p on p.id = d.producto_id
+   where d.ajuste_id = p_ajuste and d.precio_antes is not null and p.precio is distinct from d.precio_antes;
+
+  update public.ajustes_precio set revertido = true where id = p_ajuste;
+  return jsonb_build_object('revertidos', v_revertidos, 'respetados', v_respetados);
 end $$;
