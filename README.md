@@ -96,6 +96,7 @@ La app también corre sin cambios en cualquier servidor Node, con el `Dockerfile
 - **Empleados**: entran a `admin.patitosbebe.com.ar` desde el celular con Google. Las tareas principales:
   - **Escanear**: si el artículo existe, botones rápidos de *Disponible / Pocas / Agotado* y *Ocultar*. Si está en una lista de proveedor, se completa solo. Si no existe, *Crear nuevo* o *Asignar este código a un artículo existente*.
   - **Código en la ficha**: con el artículo abierto alcanza con pasar el lector: el código se agrega solo, la pantalla baja hasta mostrarlo y aparece *Guardar cambios*. Si ya es de otro artículo, avisa de cuál. El código queda asignado aunque el artículo se agote; para volver a imprimirlo, *Más → Etiquetas → Artículos con código generado* (la lista de todos los que tienen código creado por el sistema). A los que no traen código de barras, *Generar código* en la ficha les crea uno y ya aparecen en esa lista.
+  - **Salir sin guardar**: si en la ficha se cambió algo y se va para atrás o a otra pantalla, pregunta antes y muestra qué se cambió («Precio Venta: $ 1.500 → $ 2.000»). Al cerrar la pestaña o recargar sale el cartel del navegador, que no permite mostrar el detalle.
   - **Modo continuo**: escanear → foto → publicar → vuelve a abrir la cámara.
   - **Carga Masiva**: elegir varias fotos, escribir los nombres (Enter pasa al siguiente) y *Publicar todos*.
 - **Roles**:
