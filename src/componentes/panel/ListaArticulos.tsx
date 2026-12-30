@@ -1,16 +1,18 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { guardarRecordado, leerRecordado, useAlturaRecordada } from "@/componentes/panel/recordar";
 import { useRouter } from "next/navigation";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { mandarAGondola } from "@/lib/gondola";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
+import { columnasDeFiltros, conFiltros, escribirFiltros, filtrosPuestos, leerFiltros, ORDENES, SIN_FILTROS } from "@/lib/filtrosArticulos";
 import { codigoExactoPrimero, codigosVisibles, conBusqueda } from "@/lib/buscarPanel";
 import { mensajeError } from "@/lib/errores";
 import type { Disponibilidad, EstadoProducto } from "@/lib/supabase/database.types";
 import { usePanel } from "./ContextoPanel";
+import { FiltrosArticulos } from "./FiltrosArticulos";
 import { EstadoChips } from "./EstadoChips";
 import { IconoBuscar } from "@/componentes/ui/Iconos";
 
@@ -27,31 +29,24 @@ interface Fila {
   codigos: { codigo: string; tipo: string }[];
 }
 
-const FILTROS = [
-  { v: "", t: "Todos" },
-  { v: "ocultos", t: "Ocultos" },
-  { v: "agotados", t: "Agotados" },
-  { v: "pocas", t: "Pocas" },
-  { v: "sinfoto", t: "Sin foto" },
-  { v: "sinbarras", t: "Sin código de barras" },
-  { v: "sinprecio", t: "Sin precio" },
-  { v: "sinmarca", t: "Sin marca" },
-  { v: "sinproveedor", t: "Sin proveedor" },
-  { v: "ofertas", t: "Ofertas" },
-];
 const POR_PAGINA = 40;
 
-export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas, proveedores = [], proveedorInicial = "" }: {
+export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas, proveedores = [] }: {
   filtroInicial: string; textoInicial: string; categorias: { id: number; nombre: string }[]; marcas: { id: number; nombre: string }[];
-  proveedores?: { id: number; nombre: string }[]; proveedorInicial?: string;
+  proveedores?: { id: number; nombre: string }[];
 }) {
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const router = useRouter();
+  // los filtros, escritos como van en la dirección (ver filtrosArticulos.ts)
   const [filtro, setFiltro] = useState(filtroInicial);
+  const filtros = useMemo(() => leerFiltros(filtro), [filtro]);
+  const [abiertos, setAbiertos] = useState(false);
+  const cerrarFiltros = useCallback(() => setAbiertos(false), []);
+  const nombres = useMemo(() => ({ categoria: categorias, marca: marcas, proveedor: proveedores }), [categorias, marcas, proveedores]);
+  const puestos = filtrosPuestos(filtros, nombres);
+  const pedido = useRef(0);
   const [texto, setTexto] = useState(textoInicial);
-  // "" = todos los proveedores; si no, el id del proveedor elegido (se combina con los demás filtros)
-  const [proveedor, setProveedor] = useState(proveedorInicial);
   const [filas, setFilas] = useState<Fila[]>([]);
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
@@ -59,55 +54,48 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
 
   // lo buscado queda en la dirección (el botón «atrás» lo trae de vuelta) y se recuerda para la próxima vez;
   // al volver se cargan los mismos que había («Cargar más» incluido) y se vuelve a la misma altura
-  const de = `${filtro}|${proveedor}|${texto}`;
+  const de = `${filtro}|${texto}`;
   const cargadosAntes = useRef(leerRecordado<{ de: string; n: number }>("articulos.cargados"));
   useEffect(() => {
-    guardarRecordado("articulos.busqueda", { f: filtro, q: texto, prov: proveedor });
+    guardarRecordado("articulos.busqueda", { f: filtro, q: texto });
     const u = new URL(window.location.href);
-    for (const [k, v] of [["q", texto], ["f", filtro], ["prov", proveedor]] as const) {
+    u.searchParams.delete("prov"); // de los enlaces de antes: ya está adentro de «f»
+    for (const [k, v] of [["q", texto], ["f", filtro]] as const) {
       if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
     }
     if (u.href !== window.location.href) window.history.replaceState(window.history.state, "", u);
-  }, [filtro, texto, proveedor]);
+  }, [filtro, texto]);
   useEffect(() => { if (filas.length) guardarRecordado("articulos.cargados", { de, n: filas.length }); }, [de, filas.length]);
   useAlturaRecordada("articulos", de, !cargando && filas.length > 0);
 
   const cargar = useCallback(async (desde: number) => {
+    const este = ++pedido.current;
     setCargando(true);
     const antes = cargadosAntes.current;
     cargadosAntes.current = undefined;
-    const cuantos = desde === 0 && antes?.de === `${filtro}|${proveedor}|${texto}` ? Math.max(POR_PAGINA, Math.min(antes.n, 500)) : POR_PAGINA;
+    const cuantos = desde === 0 && antes?.de === `${filtro}|${texto}` ? Math.max(POR_PAGINA, Math.min(antes.n, 500)) : POR_PAGINA;
+    const orden = ORDENES.find((o) => o.v === filtros.orden) ?? ORDENES[0];
     let q = supabase
       .from("productos")
-      .select("id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes(ruta_thumb,orden),codigos(codigo,tipo)", { count: "exact" })
-      .order("actualizado", { ascending: false })
+      .select("id,sku,nombre,precio,estado,disponibilidad,categorias(nombre),marcas(nombre),imagenes(ruta_thumb,orden),codigos(codigo,tipo)" + columnasDeFiltros(filtros), { count: "exact" })
+      .order(orden.col, { ascending: orden.asc, nullsFirst: false })
+      .order("id") // con el mismo precio o nombre, siempre en el mismo orden: «Cargar más» no repite ni saltea
       .range(desde, desde + cuantos - 1);
-    if (filtro === "ocultos") q = q.neq("estado", "publicado");
-    // los que «faltan» cuentan todo lo que no está archivado (igual que los números del Inicio)
-    if (["agotados", "sinfoto", "sinbarras", "sinmarca", "sinproveedor"].includes(filtro)) q = q.neq("estado", "archivado");
-    if (filtro === "agotados") q = q.eq("disponibilidad", "agotado");
-    if (filtro === "pocas") q = q.eq("disponibilidad", "pocas");
-    if (filtro === "sinprecio") q = q.is("precio", null);
-    if (filtro === "sinmarca") q = q.is("marca_id", null);
-    if (filtro === "sinproveedor") q = q.is("proveedor_id", null);
-    else if (proveedor) q = q.eq("proveedor_id", Number(proveedor));
-    if (filtro === "ofertas") q = q.eq("en_oferta", true);
-    // campos calculados en la base (sin_foto / sin_barras)
-    if (filtro === "sinfoto") q = q.filter("sin_foto", "is", true);
-    if (filtro === "sinbarras") q = q.filter("sin_barras", "is", true);
+    q = conFiltros(q, filtros);
     q = conBusqueda(q, palabrasBusqueda(texto));
     const { data, count, error } = await q;
+    if (este !== pedido.current) return; // se cambió otro filtro mientras tanto: vale la última respuesta
     setCargando(false);
     if (error) return avisar(mensajeError(error), "error");
     const nuevas = codigoExactoPrimero((data ?? []) as unknown as Fila[], texto);
     setFilas((f) => (desde === 0 ? nuevas : [...f, ...nuevas]));
     setTotal(count ?? 0);
-  }, [supabase, filtro, proveedor, texto, avisar]);
+  }, [supabase, filtro, filtros, texto, avisar]);
 
   useEffect(() => {
-    const t = setTimeout(() => { setSeleccion(new Set()); cargar(0); }, texto ? 350 : 0);
+    const t = setTimeout(() => { setSeleccion(new Set()); cargar(0); }, texto ? 350 : filtro ? 200 : 0);
     return () => clearTimeout(t);
-  }, [cargar, texto]);
+  }, [cargar, texto, filtro]);
 
   async function cambiarEnLote(cambios: Record<string, string | boolean | number | null>) {
     const ids = [...seleccion];
@@ -132,20 +120,18 @@ export function ListaArticulos({ filtroInicial, textoInicial, categorias, marcas
         <IconoBuscar className="size-5 text-suave" />
         <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, código o SKU" aria-label="Buscar artículos" className="w-full bg-transparent outline-none" />
       </label>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
-        {FILTROS.map((x) => (
-          <button key={x.v} role="tab" aria-selected={filtro === x.v} onClick={() => { setFiltro(x.v); if (x.v === "sinproveedor") setProveedor(""); }} className={filtro === x.v ? "chip chip-activo" : "chip"}>{x.t}</button>
+      <div className="flex flex-wrap items-center gap-2" data-testid="filtros-puestos">
+        <button type="button" onClick={() => setAbiertos(true)} aria-haspopup="dialog" className="btn-claro px-4 py-1.5">
+          Filtros{puestos.length > 0 && <span className="grid size-5 place-items-center rounded-full bg-coral text-xs text-white">{puestos.length}</span>}
+        </button>
+        {puestos.map((p) => (
+          <button key={p.clave} type="button" onClick={() => setFiltro(escribirFiltros(p.sin))} aria-label={`Sacar el filtro ${p.texto}`} className="chip max-w-full border-coral text-coral-oscuro">
+            <span className="truncate">{p.texto}</span><span aria-hidden>×</span>
+          </button>
         ))}
+        {puestos.length > 1 && <button type="button" onClick={() => setFiltro(escribirFiltros({ ...SIN_FILTROS, orden: filtros.orden }))} className="px-1 text-sm text-suave underline">Limpiar todo</button>}
       </div>
-      {proveedores.length > 0 && (
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-suave">Proveedor:</span>
-          <select aria-label="Ver solo artículos de un proveedor" value={proveedor} onChange={(e) => { setProveedor(e.target.value); if (e.target.value && filtro === "sinproveedor") setFiltro(""); }} className={`campo w-auto py-1 ${proveedor ? "border-coral" : ""}`}>
-            <option value="">Todos</option>
-            {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-          </select>
-        </label>
-      )}
+      {abiertos && <FiltrosArticulos filtros={filtros} cambiar={(f) => setFiltro(escribirFiltros(f))} nombres={nombres} total={total} cargando={cargando} cerrar={cerrarFiltros} />}
 
       {seleccion.size > 0 && (
         <div className="sticky top-12 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-tinta p-2 text-sm text-white md:top-2" data-testid="barra-lote">
