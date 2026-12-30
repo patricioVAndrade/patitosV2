@@ -49,6 +49,21 @@ function GuardadosParaClientes() {
   );
 }
 
+/** Mis notas de artículos que siguen pendientes. */
+function NotasPendientes() {
+  const { datos: n } = useCargar(async () => (await supabaseNavegador().from("notas_articulo").select("id", { count: "exact", head: true }).is("lista_en", null)).count);
+  if (!n) return null;
+  return (
+    <Link href="/panel/notas" className="tarjeta flex items-center gap-3 p-4 hover:border-coral" data-testid="aviso-notas">
+      <span className="text-2xl" aria-hidden>📝</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{n === 1 ? "1 nota pendiente" : `${n} notas pendientes`}</span>
+        <span className="block text-sm text-suave">Tus recordatorios de artículos</span>
+      </span>
+    </Link>
+  );
+}
+
 /** Cuánta gente hay ahora en la web (se actualiza cada 30 s). */
 function EnLaWeb() {
   const [n, setN] = useState<number | null>(null);
@@ -129,6 +144,7 @@ function Inicio() {
       <EnLaWeb />
       <AvisoFotosCoronel />
       <GuardadosParaClientes />
+      <NotasPendientes />
       {!!aRevisar && (
         <Link href="/panel/revisar" className="tarjeta flex items-center gap-3 border-amber-300 bg-amber-50 p-4 hover:border-coral">
           <span className="text-2xl" aria-hidden>🔎</span>

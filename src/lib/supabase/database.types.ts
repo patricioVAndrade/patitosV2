@@ -106,6 +106,9 @@ export type HistorialPrecio = {
 
 export type ProductoPrivado = { producto_id: string; costo: number | null; notas: string | null; actualizado: string }
 
+/** Recordatorio de un artículo: lo ve solo quien lo escribió. `lista_en` null = pendiente. */
+export type NotaArticulo = { id: number; producto_id: string; texto: string; creado: string; creado_por: string; lista_en: string | null }
+
 export type ItemCatalogo = {
   id: string;
   sku: string;
@@ -172,6 +175,7 @@ export type Database = {
       historial: Tabla<Historial, "usuario" | "tabla" | "accion">;
       historial_precios: Tabla<HistorialPrecio, "producto_id">;
       productos_privado: Tabla<ProductoPrivado, "producto_id">;
+      notas_articulo: Tabla<NotaArticulo, "producto_id" | "texto">;
       config: Tabla<{ clave: string; valor: Json; descripcion: string | null }, "clave" | "valor">;
       ajustes_precio: Tabla<AjustePrecio, "descripcion" | "criterio" | "porcentaje">;
       formas_pago: Tabla<{ id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean }, "nombre">;
