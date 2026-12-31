@@ -4,11 +4,12 @@ import { Acebo, HeroNavidad } from "@/componentes/tienda/Navidad";
 import { Corona, HeroReyes } from "@/componentes/tienda/Reyes";
 import type { NombreTemporada } from "@/lib/temporada";
 import {
-  buscarCatalogo, categoriasConArticulos, categoriasConFoto, marcasConArticulos, novedades, ofertas, POR_PAGINA, type FiltrosCatalogo,
+  buscarCatalogo, categoriasConArticulos, categoriasConFoto, marcasConArticulos, novedades, ofertas, outlet, POR_PAGINA, type FiltrosCatalogo,
 } from "@/lib/catalogo";
 import { marcaVisible, urlFoto } from "@/lib/formato";
 import { ListaProductos } from "./ListaProductos";
 import { TarjetaProducto } from "./TarjetaProducto";
+import { TarjetaOutlet } from "./TarjetaOutlet";
 import { Estante } from "./Estante";
 
 const TITULO_NUEVOS = { navidad: "Lo nuevo para Navidad", reyes: "Lo nuevo para Reyes" };
@@ -21,9 +22,10 @@ export async function Catalogo({ filtros, titulo }: { filtros: FiltrosCatalogo; 
 }
 
 async function Portada() {
-  const [nuevos, enOferta, categorias, marcas, todo, web] = await Promise.all([
+  const [nuevos, enOferta, deOutlet, categorias, marcas, todo, web] = await Promise.all([
     novedades(12),
     ofertas(8),
+    outlet(4),
     categoriasConFoto(),
     marcasConArticulos(),
     buscarCatalogo({}),
@@ -60,6 +62,13 @@ async function Portada() {
           <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">
             {enOferta.items.map((p, i) => <TarjetaProducto key={p.id} p={p} indice={i} />)}
           </div>
+        </section>
+      )}
+
+      {deOutlet.length > 0 && (
+        <section aria-labelledby="t-outlet" className="mx-auto max-w-6xl px-4 pt-12">
+          <Encabezado id="t-outlet" titulo="Outlet" bajada="Con algún detalle y más baratos. En cada uno está la foto y qué tiene." link={{ href: "/outlet", texto: "Ver todo" }} />
+          <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">{deOutlet.map((o) => <TarjetaOutlet key={o.id} o={o} />)}</div>
         </section>
       )}
 

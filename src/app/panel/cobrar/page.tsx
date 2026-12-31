@@ -5,6 +5,7 @@ import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { useCargar } from "@/componentes/panel/useCargar";
 import { usePanel } from "@/componentes/panel/ContextoPanel";
 import { AvisoGuardado } from "@/componentes/panel/AvisoGuardado";
+import { AvisoOutlet } from "@/componentes/panel/AvisoOutlet";
 import { Escaner } from "@/componentes/panel/Escaner";
 import { NoEncontrado } from "@/componentes/panel/Escanear";
 import { ElegirPersona } from "@/componentes/panel/PersonasFiado";
@@ -13,7 +14,7 @@ import { mensajeError } from "@/lib/errores";
 import { asignarCodigo } from "@/lib/codigos";
 import { moneda, urlFoto } from "@/lib/formato";
 import { guardadosEnCuenta } from "@/lib/mostrador";
-import { conRecargo, cuenta, pitido, subtotal, useCuenta, useLectorTeclado, valorCuota, type FormaPago, type ItemCuenta } from "@/lib/mostrador";
+import { conRecargo, cuenta, itemDeConsulta, pitido, subtotal, useCuenta, useLectorTeclado, valorCuota, type FormaPago, type ItemCuenta } from "@/lib/mostrador";
 import { IconoCerrar, IconoEscanear } from "@/componentes/ui/Iconos";
 import { codigoGift, fechaVence, giftLinda } from "@/lib/giftcards/codigo";
 import type { ConsultaMostrador, GiftValida } from "@/lib/supabase/database.types";
@@ -96,7 +97,7 @@ export default function PaginaCobrar() {
   }
 
   function sumar(p: Encontrado) {
-    cuenta.sumar({ clave: p.id, producto_id: p.id, sku: p.sku, nombre: p.nombre, precio: p.precio, foto: p.ruta_thumb });
+    cuenta.sumar(itemDeConsulta(p));
   }
 
   const total = subtotal(items);
@@ -119,7 +120,7 @@ export default function PaginaCobrar() {
         forma_pago: soloGift ? null : elegida?.id ?? null,
         persona: !soloGift && forma === "fiado" ? persona!.id : null,
         gift_card: gift?.codigo ?? null, devolver,
-        items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad })),
+        items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, outlet_id: i.outlet?.id ?? null })),
       },
     });
     setGuardando(false);
@@ -219,6 +220,7 @@ export default function PaginaCobrar() {
             <>
               <UltimoSumado p={ultimo} />
               <AvisoGuardado producto={ultimo.id} />
+              <AvisoOutlet p={ultimo} enCuenta={items.find((i) => i.outlet && i.outlet.id === ultimo.outlet?.id)?.cantidad ?? 0} />
             </>
           ) : ultimo && !ultimo.encontrado ? (
             <NoEncontrado
@@ -423,9 +425,11 @@ function UltimoSumado({ p }: { p: Encontrado }) {
       <img src={urlFoto(p.ruta_thumb)} alt="" className="size-10 shrink-0 rounded-lg bg-white object-contain" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{p.nombre}</p>
-        <p className="text-xs font-medium text-emerald-800">✔ Sumado</p>
+        <p className="text-xs font-medium text-emerald-800">✔ Sumado{p.outlet && ` con precio de outlet · ${p.outlet.falla}`}</p>
       </div>
-      <span className="shrink-0 text-lg font-bold tabular-nums">{p.precio === null ? "Sin precio" : moneda(p.precio)}</span>
+      {p.outlet
+        ? <span className="shrink-0 text-right text-lg font-bold leading-tight tabular-nums">{p.precio !== null && <span className="block text-xs font-normal text-suave line-through">{moneda(p.precio)}</span>}{moneda(p.outlet.precio)}</span>
+        : <span className="shrink-0 text-lg font-bold tabular-nums">{p.precio === null ? "Sin precio" : moneda(p.precio)}</span>}
     </div>
   );
 }
@@ -450,7 +454,7 @@ function Renglon({ i }: { i: ItemCuenta }) {
               <button className="btn-claro px-2 py-1 text-xs">OK</button>
             </form>
           ) : (
-            <p className="min-w-0 flex-1 text-xs text-suave tabular-nums">{moneda(i.precio)} c/u</p>
+            <p className="min-w-0 flex-1 text-xs text-suave tabular-nums">{i.outlet && <span className="mr-1.5 rounded-full bg-tinta px-1.5 py-0.5 font-semibold text-white">Outlet</span>}{moneda(i.precio)} c/u</p>
           )}
           <div className="flex shrink-0 items-center gap-0.5">
             <button type="button" aria-label={`Uno menos de ${i.nombre}`} className="grid size-7 place-items-center rounded-full border border-borde" onClick={() => cuenta.cantidad(i.clave, i.cantidad - 1)}>−</button>

@@ -7,7 +7,7 @@ import type { NombreTemporada } from "@/lib/temporada";
 type Cat = { slug: string; nombre: string };
 
 /** Fila de categorías debajo del encabezado. Marca la actual y conserva la búsqueda. */
-export function NavCategorias({ categorias, hayOfertas, hayNovedades, temporada = null }: { categorias: Cat[]; hayOfertas: boolean; hayNovedades: boolean; temporada?: NombreTemporada | null }) {
+export function NavCategorias({ categorias, hayOfertas, hayNovedades, hayOutlet = false, temporada = null }: { categorias: Cat[]; hayOfertas: boolean; hayNovedades: boolean; hayOutlet?: boolean; temporada?: NombreTemporada | null }) {
   const ruta = usePathname();
   const params = useSearchParams();
   const q = params.get("q");
@@ -45,6 +45,7 @@ export function NavCategorias({ categorias, hayOfertas, hayNovedades, temporada 
         )}
         {hayOfertas && <Link href={conQ("/", "ofertas")} className={clase(enInicio && f === "ofertas")}>Ofertas</Link>}
         {hayNovedades && <Link href={conQ("/", "nuevos")} className={clase(enInicio && f === "nuevos")}>{temporada ? "Lo nuevo" : "Recién llegados"}</Link>}
+        {hayOutlet && <Link href="/outlet" className={clase(ruta === "/outlet")} aria-current={ruta === "/outlet" ? "page" : undefined}>Outlet</Link>}
         {categorias.map((c) => {
           const activo = ruta === `/c/${c.slug}`;
           return (

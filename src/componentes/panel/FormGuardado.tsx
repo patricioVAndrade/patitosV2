@@ -10,7 +10,7 @@ import { IconoCerrar, IconoEscanear } from "@/componentes/ui/Iconos";
 import { mensajeError } from "@/lib/errores";
 import { moneda, urlFoto } from "@/lib/formato";
 import { fechaCorta, fechaLocal } from "@/lib/guardados";
-import { pitido, subtotal, useLectorTeclado, type ItemCuenta } from "@/lib/mostrador";
+import { itemDeConsulta, pitido, subtotal, useLectorTeclado, type ItemCuenta } from "@/lib/mostrador";
 import type { Guardado } from "@/lib/supabase/database.types";
 
 const PLAZOS: [string, number][] = [["Hoy", 0], ["Mañana", 1], ["3 días", 3], ["Una semana", 7]];
@@ -24,7 +24,8 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
   const supabase = supabaseNavegador();
   const { avisar } = usePanel();
   const [items, setItems] = useState<ItemCuenta[]>(() => guardado
-    ? guardado.items.map((i) => ({ clave: i.producto_id ?? `varios-${i.id}`, producto_id: i.producto_id, sku: i.sku, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, foto: i.ruta_thumb }))
+    ? guardado.items.map((i) => ({ clave: i.outlet_id ? `outlet-${i.outlet_id}` : i.producto_id ?? `varios-${i.id}`, producto_id: i.producto_id, sku: i.sku, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, foto: i.ruta_thumb,
+      ...(i.outlet_id ? { outlet: { id: i.outlet_id, falla: "", antes: null } } : {}) }))
     : iniciales);
   const [nombre, setNombre] = useState(guardado?.nombre ?? "");
   const [telefono, setTelefono] = useState(guardado?.telefono ?? "");
@@ -45,9 +46,10 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
     if (error) { pitido(false); return avisar(mensajeError(error), "error"); }
     pitido(!!data?.encontrado);
     if (!data?.encontrado) return avisar(`El código ${c} no está cargado. Buscalo por nombre o agregalo como «sin código».`, "error");
-    setItems((l) => l.some((i) => i.clave === data.id)
-      ? l.map((i) => (i.clave === data.id ? { ...i, cantidad: Math.min(999, i.cantidad + 1) } : i))
-      : [...l, { clave: data.id, producto_id: data.id, sku: data.sku, nombre: data.nombre, precio: data.precio, cantidad: 1, foto: data.ruta_thumb }]);
+    const nuevo = itemDeConsulta(data);
+    setItems((l) => l.some((i) => i.clave === nuevo.clave)
+      ? l.map((i) => (i.clave === nuevo.clave ? { ...i, cantidad: Math.min(999, i.cantidad + 1) } : i))
+      : [...l, { ...nuevo, cantidad: 1 }]);
   }
   useLectorTeclado(leer);
 
@@ -72,7 +74,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
     const { error } = await supabase.rpc("guardar_guardado", {
       p: {
         id: guardado?.id ?? null, nombre, telefono, nota, hasta: hasta || null, pagado, fotos: subidas.rutas,
-        items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad })),
+        items: items.map((i) => ({ producto_id: i.producto_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, outlet_id: i.outlet?.id ?? null })),
       },
     });
     // si no se guardó, sobran las recién subidas; si se guardó, las que se quitaron
@@ -118,7 +120,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
                   <img src={urlFoto(i.foto)} alt="" className="size-11 shrink-0 rounded-lg bg-crema object-contain" />
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-sm leading-tight">{i.nombre}</p>
-                    <p className="text-xs text-suave tabular-nums">{i.precio === null ? "Sin precio" : `${moneda(i.precio)} c/u`}</p>
+                    <p className="text-xs text-suave tabular-nums">{i.outlet && "Outlet · "}{i.precio === null ? "Sin precio" : `${moneda(i.precio)} c/u`}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5">
                     <button type="button" aria-label={`Uno menos de ${i.nombre}`} className="grid size-8 place-items-center rounded-full border border-borde" onClick={() => cantidad(i.clave, i.cantidad - 1)}>−</button>

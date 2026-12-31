@@ -10,7 +10,7 @@ import { mensajeError } from "@/lib/errores";
 import { fechaHora, moneda, normalizar, urlFoto } from "@/lib/formato";
 import { agruparPorCodigo, FacturaIlegible, imagenesDePdf, leerFactura, textoDePdf, type ArticuloFactura, type Factura } from "@/lib/facturas";
 import { facturaDeFotos, PARTE_ABAJO, PARTE_ARRIBA, unirMitades, type Dudoso, type HojaLeida } from "@/lib/facturas/foto";
-import { IconoCamara, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
+import { IconoCamara, IconoEscanear, IconoEtiqueta, IconoFactura } from "@/componentes/ui/Iconos";
 import { mandarAEtiquetas } from "@/lib/etiquetasLista";
 import { buscarTodos, buscarTodosDyg, esDeCoronel, esDeDyg, InfoCoronel, traerFotos, type EstadoCoronel } from "@/componentes/panel/CoronelFactura";
 import { claveMarca, marcaDeFabricante, type ArticuloCoronel, type MarcaFabricante } from "@/lib/proveedores/coronel";
@@ -329,7 +329,7 @@ export default function PaginaFactura() {
       costos.length && `actualizar el costo${tambienPrecio ? " y el precio" : ""} de ${costos.length}`,
       conBarras.length && `guardar el código de barras de ${conBarras.length} que ya estaban (a los que no lo tengan)`,
     ].filter(Boolean);
-    if (!await confirmar(`Se va a ${partes.join(", ")}.`)) return;
+    if (partes.length && !await confirmar(`Se va a ${partes.join(", ")}.`)) return;
     setGuardando(true);
     const creadas = new Map<string, number>();
     if (aCrear.length) {
@@ -377,6 +377,16 @@ export default function PaginaFactura() {
       ...vincular.map((f) => ({ id: (f.decision as { vincular: string }).vincular, art: f.art })),
       ...lectura.existentes.map((f) => ({ id: f.item.producto.id, art: f.art, pisar: f.pisarMarca })),
     ].filter((x) => x.id && x.art);
+    // los renglones, para después controlar lo que llega escaneándolo contra esta factura
+    let controlable = false;
+    if (data.factura_id) {
+      const ids = new Map(todos.map((x) => [x.art.codigo, x.id])); // los que no se cargaron van igual, sin artículo
+      const r = await supabase.rpc("guardar_renglones_factura", { p_factura: data.factura_id, p_renglones: [...lectura.existentes, ...lectura.nuevas].map(({ art: a }) => ({
+        producto_id: ids.get(a.codigo) ?? null, codigo: lectura.guardarComo[a.codigo] ?? a.codigo, descripcion: a.descripcion, cantidad: a.cantidad, costo: a.costo,
+      })).sort((x, y) => x.descripcion.localeCompare(y.descripcion, "es")) });
+      if (r.error) avisar(`La factura se cargó, pero no se guardaron las cantidades para controlarla: ${mensajeError(r.error)}`, "error");
+      else controlable = true;
+    }
     const conModelos = todos.filter((x) => x.art.adicionales.length > 0);
     let modelos = 0;
     if (conModelos.length) {
@@ -428,7 +438,7 @@ export default function PaginaFactura() {
     }
 
     setGuardando(false);
-    setHecho({ ...data, modelos, web, etiquetas: todos.map((x) => ({ id: x.id, cantidad: Math.max(1, Math.round(x.art.cantidad || 1)) })) });
+    setHecho({ ...data, controlable, modelos, web, etiquetas: todos.map((x) => ({ id: x.id, cantidad: Math.max(1, Math.round(x.art.cantidad || 1)) })) });
     setLectura(null);
     window.scrollTo({ top: 0 });
   }
@@ -641,13 +651,13 @@ export default function PaginaFactura() {
           <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 space-y-1 border-t border-borde bg-crema/95 px-4 py-3 backdrop-blur md:bottom-0">
             {resumen.invalidos.length > 0 && <p className="text-xs text-red-700">Revisá {resumen.invalidos.length === 1 ? "un nombre o precio" : `${resumen.invalidos.length} nombres o precios`}.</p>}
             {resumen.sinDecidir > 0 && <p className="text-xs text-suave">{resumen.sinDecidir} para confirmar sin elegir (no se cargan).</p>}
-            <button className="btn-primario w-full" disabled={!algo || guardando || resumen.invalidos.length > 0} onClick={cargar}>
+            <button className="btn-primario w-full" disabled={guardando || resumen.invalidos.length > 0 || (!algo && !lectura.existentes.length)} onClick={cargar}>
               {guardando ? (progreso ?? "Cargando…") : algo ? `Cargar: ${[
                 resumen.crear.length && `${resumen.crear.length} nuevos`,
                 resumen.vincular.length && `${resumen.vincular.length} con código`,
                 resumen.costos.length && `${resumen.costos.length} ${resumen.costos.length === 1 ? "costo" : "costos"}`,
                 resumen.conBarras.length && `${resumen.conBarras.length} ${resumen.conBarras.length === 1 ? "código de barras" : "códigos de barras"}`,
-              ].filter(Boolean).join(" · ")}` : "No hay nada para cargar"}
+              ].filter(Boolean).join(" · ")}` : lectura.existentes.length ? "Guardarla para controlar lo que llegó" : "No hay nada para cargar"}
             </button>
           </div>
         </>
@@ -859,8 +869,14 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
           {hecho.web.ocupados > 0 && <>{hecho.web.ocupados} {hecho.web.ocupados === 1 ? "código de barras ya era" : "códigos de barras ya eran"} de otro artículo y no se tocaron. </>}
         </>}
         {!!hecho.modelos && <>Se anotaron los modelos (columna «Adicional») en {hecho.modelos === 1 ? "1 artículo" : `${hecho.modelos} artículos`}. </>}
+        {!hecho.creados.length && !hecho.vinculados && !hecho.costos && <>Todo lo de esta factura ya estaba cargado. </>}
         {!!hecho.barras && <>{hecho.barras === 1 ? "Se guardó 1 código de barras" : `Se guardaron ${hecho.barras} códigos de barras`}: Consultar precio y Cobrar ya los reconocen.</>}
       </p>
+      {hecho.controlable && (
+        <Link href={`/panel/controlar?factura=${hecho.factura_id}`} className="btn-primario w-full py-3" data-testid="ir-controlar">
+          <IconoEscanear className="size-5" /> Controlar lo que llegó
+        </Link>
+      )}
       {!!hecho.etiquetas?.length && (
         <Link href="/panel/etiquetas" className="btn-claro w-full" onClick={() => mandarAEtiquetas(hecho.etiquetas!, true)}>
           <IconoEtiqueta className="size-5" /> Imprimir etiquetas de los que no tienen código de barras
@@ -893,7 +909,7 @@ function Listo({ hecho, otra }: { hecho: ResultadoCargaFactura; otra: () => void
       )}
       <div className="flex gap-2">
         <button className="btn-claro flex-1" onClick={otra}>Cargar otra factura</button>
-        <Link href="/panel/articulos?f=ocultos" className="btn-primario flex-1">Ver los ocultos</Link>
+        <Link href="/panel/articulos?f=ocultos" className="btn-claro flex-1">Ver los ocultos</Link>
       </div>
     </div>
   );

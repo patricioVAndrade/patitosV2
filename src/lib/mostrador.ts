@@ -2,10 +2,10 @@
 // Mostrador: la cuenta en curso vive en este navegador (no se pierde si se recarga o se corta
 // internet) y recién se guarda en la base al tocar «Cobrado».
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { Guardado } from "@/lib/supabase/database.types";
+import type { ConsultaMostrador, Guardado } from "@/lib/supabase/database.types";
 
 export type ItemCuenta = {
-  clave: string;               // producto_id o "varios-…"
+  clave: string;               // producto_id, "outlet-…" o "varios-…"
   producto_id: string | null;
   sku: string | null;
   nombre: string;
@@ -14,7 +14,15 @@ export type ItemCuenta = {
   foto: string | null;
   /** Si viene de un guardado para un cliente: al cobrarlo entero queda pago (y entregado, si se lo lleva). */
   guardado?: { id: number; nombre: string; unidades: number; entregar: boolean };
+  /** Es una unidad de outlet: va con su precio y al cobrarla se descuenta de las de outlet. */
+  outlet?: { id: number; falla: string; antes: number | null };
 };
+
+/** Lo que se escaneó, listo para sumar a la cuenta. La unidad de outlet va en su propio renglón, aparte de las buenas. */
+export function itemDeConsulta(p: Extract<ConsultaMostrador, { encontrado: true }>): Omit<ItemCuenta, "cantidad"> {
+  const base = { clave: p.id, producto_id: p.id, sku: p.sku, nombre: p.nombre, precio: p.precio, foto: p.ruta_thumb };
+  return p.outlet ? { ...base, clave: `outlet-${p.outlet.id}`, precio: p.outlet.precio, outlet: { id: p.outlet.id, falla: p.outlet.falla, antes: p.precio } } : base;
+}
 
 export type FormaPago = { id: number; nombre: string; recargo: number; cuotas: number; orden: number; activa: boolean };
 
@@ -90,6 +98,7 @@ export const cuenta = {
     const guardado = { id: g.id, nombre: g.nombre, unidades: g.items.reduce((s, i) => s + i.cantidad, 0), entregar };
     guardar([...leer().filter((i) => i.guardado?.id !== g.id), ...g.items.map((i) => ({
       clave: `guardado-${g.id}-${i.id}`, producto_id: i.producto_id, sku: i.sku, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, foto: i.ruta_thumb, guardado,
+      ...(i.outlet_id ? { outlet: { id: i.outlet_id, falla: "", antes: null } } : {}),
     }))]);
   },
 };

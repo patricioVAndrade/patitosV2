@@ -1,6 +1,6 @@
 import "server-only";
 import { supabasePublico } from "./supabase/servidor";
-import type { ItemCatalogo, ResultadoBusqueda } from "./supabase/database.types";
+import type { ItemCatalogo, ItemOutletWeb, ResultadoBusqueda } from "./supabase/database.types";
 
 export const POR_PAGINA = 24;
 
@@ -52,11 +52,12 @@ export async function categoriasConArticulos() {
 
 export async function hayOfertasYNovedades() {
   const s = supabasePublico();
-  const [o, n] = await Promise.all([
+  const [o, n, u] = await Promise.all([
     s.from("v_catalogo").select("id", { count: "exact", head: true }).eq("en_oferta", true),
     s.from("v_catalogo").select("id", { count: "exact", head: true }).eq("es_nuevo", true),
+    s.from("v_outlet").select("id", { count: "exact", head: true }),
   ]);
-  return { ofertas: (o.count ?? 0) > 0, nuevos: (n.count ?? 0) > 0 };
+  return { ofertas: (o.count ?? 0) > 0, nuevos: (n.count ?? 0) > 0, outlet: (u.count ?? 0) > 0 };
 }
 
 export async function fichaProducto(sku: string) {
@@ -76,6 +77,12 @@ export async function ofertas(limite = 8): Promise<{ items: ItemCatalogo[]; tota
   const { data, count } = await supabasePublico().from("v_catalogo").select(COLUMNAS, { count: "exact" })
     .eq("en_oferta", true).eq("agotado", false).order("actualizado", { ascending: false }).limit(limite);
   return { items: (data ?? []) as ItemCatalogo[], total: count ?? 0 };
+}
+
+/** Las unidades con falla que están a la venta, lo último primero. */
+export async function outlet(limite = 200): Promise<ItemOutletWeb[]> {
+  const { data } = await supabasePublico().from("v_outlet").select("*").order("creado", { ascending: false }).limit(limite);
+  return (data ?? []) as ItemOutletWeb[];
 }
 
 /** Categorías con cantidad y una foto representativa (la del artículo más reciente con foto). */

@@ -9,7 +9,7 @@ import { CamaraContinua, type Lado } from "@/componentes/panel/CamaraContinua";
 import { BuscarPorNombre, FichaPrecio } from "@/componentes/panel/FichaPrecio";
 import { mensajeError } from "@/lib/errores";
 import { asignarCodigo } from "@/lib/codigos";
-import { cuenta, pitido, useLectorTeclado, type FormaPago } from "@/lib/mostrador";
+import { cuenta, itemDeConsulta, pitido, useLectorTeclado, type FormaPago } from "@/lib/mostrador";
 import type { ConsultaMostrador } from "@/lib/supabase/database.types";
 
 const VOLVER_EN = 20; // segundos que queda el precio en pantalla
@@ -119,7 +119,7 @@ export default function PaginaConsultar() {
           {ultimo?.encontrado ? (
             <>
               <FichaPrecio p={ultimo} formas={formas ?? []} grande alCobrar={() => {
-                cuenta.sumar({ clave: ultimo.id, producto_id: ultimo.id, sku: ultimo.sku, nombre: ultimo.nombre, precio: ultimo.precio, foto: ultimo.ruta_thumb });
+                cuenta.sumar(itemDeConsulta(ultimo));
                 avisar("Sumado a la cuenta de «Cobrar» ✔");
               }} />
               <p className="text-center text-xs text-suave">Vuelve a esperar el próximo en {restan} s</p>

@@ -614,6 +614,13 @@ export function EditorProducto({ iniciales, listas, aviso, continuo, verCostos, 
         )}
       </section>
 
+      {p && estado !== "archivado" && (
+        <Link href={`/panel/outlet?producto=${p.id}`} className="tarjeta flex items-center gap-3 p-3 hover:border-coral" data-testid="a-outlet">
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">¿Uno tiene alguna falla?</span><span className="block text-sm text-suave">Pasalo a outlet: mismo artículo, con su precio y su etiqueta.</span></span>
+          <IconoFlechaDer className="size-5 shrink-0 text-suave" />
+        </Link>
+      )}
+
       {/* MÁS OPCIONES */}
       <details open={masOpciones} onToggle={(e) => setMasOpciones((e.target as HTMLDetailsElement).open)} className="tarjeta p-3">
         <summary className="cursor-pointer text-sm font-semibold">Más datos (descripción, edad, proveedor, etiquetas)</summary>

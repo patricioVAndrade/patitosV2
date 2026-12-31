@@ -7,8 +7,8 @@ const g: Guardado = {
   id: 1, nombre: "Ana Gómez", telefono: "3582 40-0000", nota: "lo retira la abuela", hasta: "2026-12-24", pagado: false, fiado: false, fotos: [], estado: "guardado",
   creado: "2026-12-20T12:00:00Z", cerrado_en: null, quien: null, cerro: null,
   items: [
-    { id: 1, producto_id: "a", sku: "PB-000001", nombre: "Muñeca", precio: 9000, precio_fecha: "2026-12-20T12:00:00Z", cantidad: 2, precio_hoy: 9000, ruta_thumb: null },
-    { id: 2, producto_id: null, sku: null, nombre: "Moño", precio: 500, precio_fecha: "2026-12-20T12:00:00Z", cantidad: 1, precio_hoy: null, ruta_thumb: null },
+    { id: 1, producto_id: "a", sku: "PB-000001", nombre: "Muñeca", precio: 9000, precio_fecha: "2026-12-20T12:00:00Z", cantidad: 2, precio_hoy: 9000, ruta_thumb: null, outlet_id: null },
+    { id: 2, producto_id: null, sku: null, nombre: "Moño", precio: 500, precio_fecha: "2026-12-20T12:00:00Z", cantidad: 1, precio_hoy: null, ruta_thumb: null, outlet_id: null },
   ],
 };
 

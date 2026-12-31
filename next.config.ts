@@ -20,6 +20,7 @@ const RUTAS_TIENDA: [string, string][] = [
   ["/c/:ruta+", "/c/:ruta+"],
   ["/m/:ruta+", "/m/:ruta+"],
   ["/p/:ruta+", "/p/:ruta+"],
+  ["/outlet", "/outlet"],
   ["/sitemap.xml", "/sitemap.xml"],
   ["/api/catalogo", "/api/catalogo"],
 ];

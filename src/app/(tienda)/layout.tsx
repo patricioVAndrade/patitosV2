@@ -41,6 +41,7 @@ export default async function TiendaLayout({ children }: { children: React.React
           categorias={categorias.map((c) => ({ slug: c.slug, nombre: c.nombre }))}
           hayOfertas={especiales.ofertas}
           hayNovedades={especiales.nuevos}
+          hayOutlet={especiales.outlet}
           temporada={temporada}
         />
       </Suspense>

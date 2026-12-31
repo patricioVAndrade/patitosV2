@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/cliente";
 import { AvisoGuardado } from "@/componentes/panel/AvisoGuardado";
+import { AvisoOutlet } from "@/componentes/panel/AvisoOutlet";
 import { conBusqueda } from "@/lib/buscarPanel";
 import { moneda, palabrasBusqueda, urlFoto } from "@/lib/formato";
 import { conRecargo, valorCuota, type FormaPago } from "@/lib/mostrador";
@@ -52,6 +53,8 @@ export function BuscarPorNombre({ alElegir }: { alElegir: (sku: string) => void 
 /** El artículo escaneado, con el precio en grande y lo que sale con tarjeta. */
 export function FichaPrecio({ p, formas, alCobrar, grande = false }: { p: Encontrado; formas: FormaPago[]; alCobrar?: () => void; grande?: boolean }) {
   const conRecargos = formas.filter((f) => f.recargo !== 0);
+  const precio = p.outlet ? p.outlet.precio : p.precio;
+  const antes = p.outlet ? p.precio : p.en_oferta ? p.precio_anterior : null;
   return (
     <article className="tarjeta overflow-hidden" data-testid="ficha-precio">
       <div className="flex gap-3 p-3">
@@ -67,21 +70,21 @@ export function FichaPrecio({ p, formas, alCobrar, grande = false }: { p: Encont
           </p>
         </div>
       </div>
-      <div className="px-3 pb-3 empty:hidden"><AvisoGuardado producto={p.id} /></div>
+      <div className="space-y-2 px-3 pb-3 empty:hidden"><AvisoGuardado producto={p.id} /><AvisoOutlet p={p} /></div>
       <div className="border-t border-borde bg-crema/60 px-3 py-3">
-        {p.precio === null ? (
+        {precio === null ? (
           <p className="text-lg font-semibold text-red-700">Sin precio cargado</p>
         ) : (
           <>
-            <p className="text-sm text-suave">Precio de lista (efectivo, transferencia, débito)</p>
+            <p className="text-sm text-suave">{p.outlet ? "Precio de outlet" : "Precio de lista"} (efectivo, transferencia, débito)</p>
             <p className="flex items-baseline gap-3">
-              <span className={`font-bold tabular-nums ${grande ? "text-6xl sm:text-7xl" : "text-5xl"}`} data-testid="precio">{moneda(p.precio)}</span>
-              {p.en_oferta && p.precio_anterior && <span className="text-lg text-suave line-through">{moneda(p.precio_anterior)}</span>}
+              <span className={`font-bold tabular-nums ${grande ? "text-6xl sm:text-7xl" : "text-5xl"}`} data-testid="precio">{moneda(precio)}</span>
+              {antes !== null && <span className="text-lg text-suave line-through">{moneda(antes)}</span>}
             </p>
             {conRecargos.length > 0 && (
               <ul className={`mt-3 max-w-md divide-y divide-borde ${grande ? "text-lg" : "text-sm"}`} data-testid="cuotas">
                 {conRecargos.map((f) => {
-                  const m = conRecargo(p.precio!, f.recargo);
+                  const m = conRecargo(precio, f.recargo);
                   return (
                     <li key={f.id} className="flex items-center justify-between gap-3 py-1.5">
                       <span className="leading-tight">

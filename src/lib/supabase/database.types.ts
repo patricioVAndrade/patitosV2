@@ -183,11 +183,17 @@ export type Database = {
       codigos_no_encontrados: Tabla<{ codigo: string; veces: number; ultima_vez: string }, "codigo">;
       tarjetas: Tabla<{ producto_id: string; ruta: string; firma: string; creada: string }, "producto_id" | "ruta" | "firma">;
       gift_cards: Tabla<GiftCard, "codigo" | "monto" | "vence">;
+      temporadas: Tabla<import("@/lib/prediccion").Temporada, "clave" | "nombre" | "desde" | "hasta" | "pedir_desde" | "pedir_hasta">;
+      temporada_reglas: Tabla<{ id: number; clave: string; categoria_id: number | null; palabra: string | null }, "clave">;
+      articulo_temporada: Tabla<{ producto_id: string; clave: string; va: boolean }, "producto_id" | "clave" | "va">;
+      articulo_compra: Tabla<{ producto_id: string; viene_de_a: number | null; no_pedir: boolean }, "producto_id">;
+      tendencias: Tabla<{ id: number; palabra: string; nota: string | null; hasta: string; creada: string; creada_por: string | null }, "palabra">;
       marcas_fabricante: Tabla<{ proveedor_id: number; fabricante: string; marca_id: number | null; actualizado: string }, "proveedor_id" | "fabricante">;
     };
     Views: {
       v_catalogo: { Row: ItemCatalogo; Relationships: [] };
       v_producto: { Row: FichaProducto; Relationships: [] };
+      v_outlet: { Row: ItemOutletWeb; Relationships: [] };
       v_web: { Row: { temporada: Json | null; aviso: Json | null }; Relationships: [] };
       v_categorias: { Row: { id: number; nombre: string; slug: string; orden: number; cantidad: number }; Relationships: [] };
       v_marcas: { Row: { slug: string; nombre: string; cantidad: number }; Relationships: [] };
@@ -266,6 +272,25 @@ export type Database = {
       guardar_guardado: { Args: { p: Json }; Returns: number };
       actualizar_precios_guardado: { Args: { p_id: number }; Returns: null };
       cambiar_guardado: { Args: { p_id: number; p_accion: string; p_pagado?: boolean; p_fiado?: boolean }; Returns: null };
+      guardar_renglones_factura: { Args: { p_factura: number; p_renglones: Json }; Returns: number };
+      controles_lista: { Args: Record<string, never>; Returns: ListaControles };
+      control_ver: { Args: { p_id: number }; Returns: Control | null };
+      abrir_control: { Args: { p_facturas: number[] }; Returns: number };
+      control_leer: { Args: { p_id: number; p_codigo: string; p_cantidad?: number }; Returns: ResultadoLectura };
+      control_sumar: { Args: { p_id: number; p_clave: string; p_cantidad?: number; p_fallado?: boolean; p_nota?: string | null; p_codigo?: string | null; p_ya_contada?: boolean }; Returns: Anotado };
+      control_asignar: { Args: { p_id: number; p_codigo: string; p_clave: string }; Returns: Anotado };
+      control_deshacer: { Args: { p_id: number; p_lectura?: number | null }; Returns: null };
+      control_datos: { Args: { p_id: number; p: Json }; Returns: null };
+      cambiar_control: { Args: { p_id: number; p_accion: "terminar" | "reabrir" | "descartar" }; Returns: null };
+      outlet_lista: { Args: { p_cerrados?: boolean; p_producto?: string | null }; Returns: ItemOutlet[] };
+      guardar_outlet: { Args: { p: Json }; Returns: { id: number; codigo: string } };
+      cambiar_outlet: { Args: { p_id: number; p_accion: "retirar" | "volver"; p_motivo?: string | null }; Returns: null };
+      pedido_datos: { Args: { p_temporada?: number | null }; Returns: import("@/lib/prediccion").DatosPedido };
+      en_alza: { Args: Record<string, never>; Returns: EnAlza };
+      armar_pedido: { Args: { p: Json }; Returns: number };
+      cambiar_pedido: { Args: { p_id: number; p_estado: EstadoPedido }; Returns: null };
+      pedidos_lista: { Args: Record<string, never>; Returns: PedidoArmado[] };
+      temporada_balance: { Args: { p_temporada: number }; Returns: BalanceTemporada };
       guardar_web: { Args: { p_temporada: Json; p_aviso: Json }; Returns: null };
       enviar_cartita: { Args: { p_deseos: Json }; Returns: null };
       resumen_cartitas: { Args: { p_dias?: number }; Returns: ResumenCartitas };
@@ -327,8 +352,10 @@ export type AnalisisFactura = {
   items: ItemFactura[];
 };
 export type ResultadoCargaFactura = {
-  creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number;
+  creados: { id: string; sku: string; nombre: string }[]; vinculados: number; costos: number; barras?: number; factura_id?: number;
   /** (de la pantalla) artículos a los que se les anotaron modelos, y lo que llegó, para imprimir etiquetas */
+  /** (de la pantalla) se guardaron los renglones: se puede controlar escaneando */
+  controlable?: boolean;
   modelos?: number; etiquetas?: { id: string; cantidad: number }[];
   /** lo que se trajo de la web del proveedor (Coronel) */
   web?: { proveedor: string; encontrados: number; noEncontrados: string[]; barras: number; ocupados: number; fotos: number; fotosFallidas: number; marcas: number; marcasNuevas: string[] } | null;
@@ -350,7 +377,7 @@ export type ResumenCartitas = {
 export type Guardado = {
   id: number; nombre: string; telefono: string | null; nota: string | null; hasta: string | null; pagado: boolean; fiado: boolean; fotos: string[];
   estado: "guardado" | "entregado" | "cancelado"; creado: string; cerrado_en: string | null; quien: string | null; cerro: string | null;
-  items: { id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number | null; precio_fecha: string; cantidad: number; precio_hoy: number | null; ruta_thumb: string | null }[];
+  items: { id: number; producto_id: string | null; sku: string | null; nombre: string; precio: number | null; precio_fecha: string; cantidad: number; precio_hoy: number | null; ruta_thumb: string | null; outlet_id: number | null }[];
 };
 
 /** Lo que ve el mostrador al escanear: precio REAL de venta (nunca el costo). */
@@ -360,7 +387,65 @@ export type ConsultaMostrador =
       encontrado: true; codigo: string; id: string; sku: string; nombre: string; marca: string | null;
       precio: number | null; precio_anterior: number | null; en_oferta: boolean;
       disponibilidad: Disponibilidad; estado: string; ruta_thumb: string | null; ruta_full: string | null;
+      /** Se escaneó una etiqueta de outlet: esa unidad, con su precio. */
+      outlet: { id: number; precio: number; falla: string; quedan: number } | null;
+      /** Se escaneó el artículo común y además hay unidades en outlet. */
+      outlet_hay: { unidades: number; desde: number } | null;
     };
+
+/** Controlar boleta: un artículo de la factura con lo que ya se contó. `llego` incluye los fallados. */
+export type ItemControl = {
+  clave: string; producto_id: string | null; renglon_id: number | null; codigo: string | null; nombre: string; sku: string | null; ruta_thumb: string | null;
+  con_barras: boolean; pedida: number; llego: number; fallados: number; falla: string | null; costo: number | null;
+  facturas: { numero: string | null; cantidad: number }[]; ultima: number | null;
+};
+export type DeMas = { clave: string; producto_id: string; nombre: string; sku: string; ruta_thumb: string | null; llego: number; fallados: number; falla: string | null };
+export type Lectura = { id: number; clave: string; codigo: string | null; nombre: string; cantidad: number; fallado: boolean; ya_contada: boolean; fecha: string; quien: string | null };
+export type Control = {
+  id: number; proveedor: string; recibido: string; bultos_dice: number | null; bultos: number | null; nota: string | null; fotos: string[];
+  creado: string; abrio: string | null; cerrado_en: string | null; cerro: string | null; primera: string | null; ultima: string | null; contaron: string[];
+  facturas: { id: number; numero: string | null; fecha: string }[]; items: ItemControl[]; de_mas: DeMas[]; lecturas: Lectura[];
+};
+export type Anotado = { resultado: "falta" | "completo" | "de_mas" | "no_figura"; clave: string; nombre: string; pedida: number; llego: number };
+export type ResultadoLectura = Anotado | { resultado: "desconocido"; codigo: string };
+export type ListaControles = {
+  sin_controlar: { id: number; proveedor_id: number; proveedor: string; numero: string | null; fecha: string; articulos: number; unidades: number }[];
+  controles: {
+    id: number; proveedor: string; recibido: string; creado: string; cerrado_en: string | null; facturas: (string | null)[];
+    pedidas: number; llegaron: number; faltan: number; fallados: number; de_mas: number;
+  }[];
+};
+
+export type FotoOutlet = { thumb: string; full: string };
+/** Unidades con falla que se venden más baratas, con su propio código y etiqueta. */
+export type ItemOutlet = {
+  id: number; codigo: string; producto_id: string; sku: string; nombre: string; precio_normal: number | null; publicado: boolean; ruta_thumb: string | null;
+  falla: string; precio: number; cantidad: number; vendidas: number; fotos: FotoOutlet[]; en_web: boolean; creado: string; quien: string | null;
+  retirado_en: string | null; motivo: string | null;
+};
+/** Lo que ve el cliente en la sección Outlet. */
+export type ItemOutletWeb = {
+  id: number; sku: string; slug: string; nombre: string; marca: string | null; categoria: string; categoria_slug: string;
+  precio: number; precio_normal: number | null; falla: string; fotos: FotoOutlet[]; ruta_thumb: string | null; quedan: number; creado: string;
+};
+
+export type DeProveedor = { proveedor: string; codigo: string; nombre: string; costo: number | null };
+export type EnAlza = {
+  /** v14/w14: ventas y visitas de los últimos 14 días; v56/w56: de las 8 semanas anteriores */
+  crecen: { id: string; sku: string; nombre: string; disponibilidad: Disponibilidad; ruta_thumb: string | null; v14: number; v56: number; w14: number; w56: number }[];
+  tendencias: { id: number; palabra: string; nota: string | null; hasta: string; vigente: boolean; tenemos: number; proveedores: DeProveedor[] }[];
+  piden: { texto: string; veces: number; proveedores: DeProveedor[] }[];
+  no_encontrados: number;
+};
+export type EstadoPedido = "armado" | "pedido" | "recibido" | "cancelado";
+export type PedidoArmado = {
+  id: number; proveedor: string | null; temporada: string | null; estado: EstadoPedido; creado: string; quien: string | null;
+  items: { nombre: string; codigo: string | null; costo: number | null; hay: number | null; sugerido: number; cantidad: number }[];
+};
+export type BalanceTemporada = {
+  articulos: number; esperado: number; vendido: number;
+  categorias: { categoria: string; esperado: number; vendido: number }[]; corridos: { nombre: string; esperado: number; vendido: number }[];
+};
 
 export type VentaDelDia = {
   id: number; fecha: string; forma_pago: string; recargo: number; cuotas: number; subtotal: number; total: number;
