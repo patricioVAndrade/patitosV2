@@ -56,7 +56,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
   function sumarVarios() {
     if (!varios?.texto.trim()) return;
     const monto = Number(varios.monto.replace(/\./g, "").replace(",", "."));
-    setItems((l) => [...l, { clave: `varios-${Date.now()}`, producto_id: null, sku: null, nombre: varios.texto.trim(), precio: monto > 0 ? monto : null, cantidad: 1, foto: null }]);
+    setItems((l) => [...l, { clave: `varios-${Date.now()}`, producto_id: null, sku: null, nombre: varios.texto.trim().toUpperCase(), precio: monto > 0 ? monto : null, cantidad: 1, foto: null }]);
     setVarios(null);
   }
 
@@ -79,7 +79,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
     await borrarFotosGuardado(error ? subidas.nuevas : (guardado?.fotos ?? []).filter((r) => !subidas.rutas.includes(r))).catch(() => undefined);
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
-    alGuardar(nombre.trim());
+    alGuardar(nombre.trim().toUpperCase());
   }
 
   const listo = items.length > 0 && nombre.trim().length >= 2 && !guardando;
@@ -99,7 +99,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
         {varios ? (
           <form className="space-y-2 rounded-xl bg-crema p-2" onSubmit={(e) => { e.preventDefault(); sumarVarios(); }}>
             <div className="flex gap-2">
-              <input autoFocus placeholder="Qué es" aria-label="Qué es" maxLength={200} className="campo min-w-0 flex-1" value={varios.texto} onChange={(e) => setVarios({ ...varios, texto: e.target.value })} />
+              <input autoFocus placeholder="Qué es" aria-label="Qué es" maxLength={200} className="campo min-w-0 flex-1 uppercase placeholder:normal-case" value={varios.texto} onChange={(e) => setVarios({ ...varios, texto: e.target.value })} />
               <input inputMode="decimal" placeholder="Precio $" aria-label="Precio" className="campo w-28" value={varios.monto} onChange={(e) => setVarios({ ...varios, monto: e.target.value })} />
             </div>
             <div className="flex gap-2">
@@ -142,7 +142,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
       <form className="tarjeta space-y-3 p-3" aria-label="Cliente" onSubmit={(e) => { e.preventDefault(); if (listo) guardar(); }}>
         <h2 className="font-semibold">Para quién</h2>
         <label className="block"><span className="etiqueta-campo">Nombre</span>
-          <input className="campo" autoComplete="off" maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>
+          <input className="campo uppercase" autoComplete="off" maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>
         <label className="block"><span className="etiqueta-campo">Teléfono (opcional, para avisarle)</span>
           <input className="campo" type="tel" autoComplete="off" maxLength={30} placeholder="Ej.: 3582 400000" value={telefono} onChange={(e) => setTelefono(e.target.value)} /></label>
         <div>
@@ -154,7 +154,7 @@ export function FormGuardado({ guardado, iniciales = [], alGuardar, alCancelar }
           </div>
         </div>
         <label className="block"><span className="etiqueta-campo">Nota (opcional)</span>
-          <input className="campo" autoComplete="off" maxLength={300} placeholder="Ej.: lo retira la abuela, está en el depósito" value={nota} onChange={(e) => setNota(e.target.value)} /></label>
+          <input className="campo uppercase placeholder:normal-case" autoComplete="off" maxLength={300} placeholder="Ej.: lo retira la abuela, está en el depósito" value={nota} onChange={(e) => setNota(e.target.value)} /></label>
         <label className="flex items-center gap-2 font-medium"><input type="checkbox" className="size-5 accent-coral" checked={pagado} onChange={(e) => setPagado(e.target.checked)} /> Ya está pago</label>
         <div className="flex gap-2">
           <button type="button" className="btn-claro flex-1 py-3" onClick={alCancelar}>Cancelar</button>

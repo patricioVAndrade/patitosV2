@@ -47,8 +47,9 @@ grant select, update on t to anon, authenticated;
 update t set g = guardar_guardado(jsonb_build_object('nombre', '  Ana   Prueba ', 'telefono', '3582 400000', 'hasta', current_date + 3,
   'items', jsonb_build_array(jsonb_build_object('producto_id', prod, 'nombre', 'GUARDADO PRUEBA MUÑECA', 'precio', 9000, 'cantidad', 2),
                              jsonb_build_object('producto_id', null, 'nombre', 'Moño', 'precio', null, 'cantidad', 1)))) where true;
-select pg_temp.ok((select nombre = 'Ana Prueba' and not pagado and estado = 'guardado' from guardados where id = (select g from t)), 'se guarda, con el nombre prolijo y sin pagar');
+select pg_temp.ok((select nombre = 'ANA PRUEBA' and not pagado and estado = 'guardado' from guardados where id = (select g from t)), 'se guarda, con el nombre prolijo, en mayúscula, y sin pagar');
 select pg_temp.ok((select count(*) from guardado_items where guardado_id = (select g from t)) = 2, 'con sus artículos, también los que no tienen código ni precio');
+select pg_temp.ok((select nombre = 'MOÑO' from guardado_items where guardado_id = (select g from t) and producto_id is null), 'lo que no tiene código también queda en mayúscula, con la ñ');
 select pg_temp.ok(guardados_de_producto((select prod from t)) = 2, 'avisa cuántas unidades hay guardadas de un artículo');
 select pg_temp.ok((select x -> 'items' -> 0 ->> 'precio_hoy' = '9000.00' and x ->> 'quien' = 'Empleada Guardados' from jsonb_array_elements(guardados_lista()) x where (x ->> 'id')::bigint = (select g from t)), 'la lista trae el precio de hoy y quién lo guardó');
 select pg_temp.ok(guardados_lista()::text not like '%costo%' and guardados_lista()::text not like '%4000.00%', 'el costo no aparece nunca');
