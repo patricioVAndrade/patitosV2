@@ -35,7 +35,8 @@ describe("guardados para clientes", () => {
   it("arma el aviso de WhatsApp", () => {
     expect(totalGuardado(g)).toBe(18500);
     const t = textoAviso(g, "2026-12-22");
-    expect(t).toContain("Hola Ana");
+    expect(t).toContain("Hola Ana,");
+    expect(textoAviso({ ...g, nombre: "ÁNGELA GÓMEZ" })).toContain("Hola Ángela,");
     expect(t).toContain("2 × Muñeca");
     expect(t).toMatch(/Total: \$\s18\.500/);
     expect(t).toContain("hasta el jue 24/12");

@@ -41,7 +41,7 @@ test.describe("Guardados para clientes", () => {
       await expect(form.getByTestId("items-guardado").getByLabel("Cantidad")).toHaveText(n);
     }
     await form.getByRole("button", { name: "+ Algo sin código" }).click();
-    await form.getByLabel("Qué es").fill("Moño de regalo");
+    await form.getByLabel("Qué es").fill("moño de regalo");
     await form.getByLabel("Precio", { exact: true }).fill("500");
     await form.getByRole("button", { name: "Agregar", exact: true }).click();
     // foto de lo guardado: se saca con el celular o se elige de la galería; se puede quitar
@@ -49,14 +49,14 @@ test.describe("Guardados para clientes", () => {
     await expect(form.getByTestId("fotos-elegidas").locator("img")).toHaveCount(2);
     await form.getByRole("button", { name: "Quitar la foto 2" }).click();
     await expect(form.getByTestId("fotos-elegidas").locator("img")).toHaveCount(1);
-    await form.getByLabel("Nombre", { exact: true }).fill("Clienta Prueba");
+    await form.getByLabel("Nombre", { exact: true }).fill("clienta prueba");
     await form.getByLabel(/^Teléfono/).fill("3582 400000");
     await form.getByRole("button", { name: "Mañana" }).click();
     await form.getByRole("button", { name: "Guardar", exact: true }).click();
 
-    const t = tarjeta(page, "Clienta Prueba");
+    const t = tarjeta(page, "CLIENTA PRUEBA");
     await expect(t).toContainText(/2 × auto de prueba e2e/i);
-    await expect(t).toContainText("Moño de regalo");
+    await expect(t).toContainText("MOÑO DE REGALO");
     await expect(t).toContainText("Paga al retirar");
     await expect(t.getByTestId("fecha-precio").first()).toHaveText("Precio de hoy");
     await expect(t.getByRole("button", { name: /Pasar al precio de hoy/ })).toHaveCount(0); // no cambió
@@ -85,13 +85,13 @@ test.describe("Guardados para clientes", () => {
     await page.getByLabel("Código", { exact: true }).fill(CODIGO);
     await page.getByRole("button", { name: "Ver", exact: true }).click();
     await expect(page.getByTestId("aviso-guardado")).toContainText("Hay 2 guardados");
-    await expect(page.getByTestId("ficha-precio")).not.toContainText("Clienta");
+    await expect(page.getByTestId("ficha-precio")).not.toContainText(/clienta/i);
 
     // cobrar y entregar: pasa a la cuenta y al cobrar queda entregado
     await page.goto(`${PANEL}/panel/guardados`);
     await t.getByRole("button", { name: "Cobrar y entregar" }).click();
     await expect(page).toHaveURL(/\/panel\/cobrar$/);
-    await expect(page.getByTestId("cuenta")).toContainText("Moño de regalo");
+    await expect(page.getByTestId("cuenta")).toContainText("MOÑO DE REGALO");
     await expect(page.getByTestId("guardado-en-cuenta")).toContainText("queda entregado");
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
     await page.getByRole("radio", { name: /Efectivo/ }).click();
@@ -121,9 +121,9 @@ test.describe("Guardados para clientes", () => {
     await page.getByLabel("Código", { exact: true }).press("Enter");
     await page.getByRole("link", { name: "Guardar para un cliente" }).click();
     await expect(page.getByTestId("items-guardado")).toContainText(/auto de prueba e2e/i);
-    await page.getByLabel("Nombre", { exact: true }).fill("Cliente Cuenta");
+    await page.getByLabel("Nombre", { exact: true }).fill("cliente cuenta");
     await page.getByRole("button", { name: "Guardar", exact: true }).click();
-    const t = tarjeta(page, "Cliente Cuenta");
+    const t = tarjeta(page, "CLIENTE CUENTA");
     await expect(t).toBeVisible();
 
     // la cuenta quedó vacía; si se saca algo de lo guardado, no se cierra
@@ -163,9 +163,9 @@ test.describe("Guardados para clientes", () => {
     await page.getByLabel("Código", { exact: true }).fill(CODIGO);
     await page.getByLabel("Código", { exact: true }).press("Enter");
     await page.getByRole("link", { name: "Guardar para un cliente" }).click();
-    await page.getByLabel("Nombre", { exact: true }).fill("Cliente Fiado");
+    await page.getByLabel("Nombre", { exact: true }).fill("cliente fiado");
     await page.getByRole("button", { name: "Guardar", exact: true }).click();
-    const t = tarjeta(page, "Cliente Fiado");
+    const t = tarjeta(page, "CLIENTE FIADO");
     await t.getByRole("button", { name: "Cobrar, retira después" }).click();
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
     await page.getByRole("radio", { name: /^Fiado/ }).click();
